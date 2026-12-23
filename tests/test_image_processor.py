@@ -1,10 +1,17 @@
 
-from PIL import Image, ImageDraw, ImageFont
+import shutil
+
+import pytest
 import pytesseract
+from PIL import Image, ImageDraw, ImageFont
 
 from src.image_processor import ImageProcessor
 
 
+@pytest.mark.skipif(
+    shutil.which("tesseract") is None,
+    reason="Tesseract OCR is not installed",
+)
 def test_image_deidentification(tmp_path):
     source = tmp_path / "original.png"
     output = tmp_path / "cleaned.png"
@@ -13,11 +20,10 @@ def test_image_deidentification(tmp_path):
     draw = ImageDraw.Draw(image)
 
     font_path = "/System/Library/Fonts/Supplemental/Arial.ttf"
-
     try:
         font = ImageFont.truetype(font_path, 30)
     except OSError:
-        font = ImageFont.load_default()
+        pytest.skip("Arial test font is unavailable")
 
     lines = [
         "Email: john@example.com",
@@ -40,8 +46,8 @@ def test_image_deidentification(tmp_path):
     processor = ImageProcessor("fictional-test-key")
     count = processor.process(source, output)
 
-    assert output.exists()
     assert count == 3
+    assert output.exists()
 
     with Image.open(output) as cleaned:
         assert cleaned.size == image.size
@@ -54,6 +60,5 @@ def test_image_deidentification(tmp_path):
     assert "john@example.com" not in text
     assert "412-555-0198" not in text
     assert "PROJ-12345" not in text
-
     assert "Aluminum 6061" in text
     assert "120 mm" in text
