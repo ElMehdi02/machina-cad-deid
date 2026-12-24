@@ -1,11 +1,13 @@
 
-from pathlib import Path
-import re
+import hashlib
+import hmac
 import json
+import re
+from pathlib import Path
 
 
 class STEPProcessor:
-    """Read and inspect STEP engineering files safely."""
+    """Inspect STEP engineering files without modifying geometry."""
 
     def inspect(self, input_path):
         input_path = Path(input_path)
@@ -16,9 +18,7 @@ class STEPProcessor:
         if input_path.suffix.lower() not in {".step", ".stp"}:
             raise ValueError("Expected a STEP or STP file.")
 
-        content = input_path.read_text(
-            encoding="latin-1"
-        )
+        content = input_path.read_text(encoding="latin-1")
 
         if not content.lstrip().upper().startswith(
             "ISO-10303-21;"
@@ -92,8 +92,181 @@ class STEPProcessor:
         return report
 
 
+def _step_identifier(secret_key, category, value):
+    """Create a deterministic pseudonym using HMAC-SHA256."""
+
+    digest = hmac.new(
+        secret_key.encode("utf-8"),
+        f"{category}:{value.casefold()}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:16]
+
+    return f"{category}_{digest}"
+
+
+def _replace_step_strings(value, category, secret_key):
+    """Replace STEP quoted strings while respecting escaped quotes."""
+
+    pattern = re.compile(r"'(?:''|[^'])*'")
+
+    def replace(match):
+        original = match.group()[1:-1].replace("''", "'")
+
+        if not original.strip():
+            return match.group()
+
+        replacement = _step_identifier(
+            secret_key,
+            category,
+            original,
+        )
+
+        return f"'{replacement}'"
+
+    return pattern.sub(replace, value)
+
+
+def anonymize_step_header(source, destination, secret_key):
+    """Anonymize selected FILE_NAME header fields only."""
+
+    source = Path(source)
+    destination = Path(destination)
+
+    if source.resolve() == destination.resolve():
+        raise ValueError("Input and output must differ.")
+
+    if not secret_key:
+        raise ValueError("Secret key cannot be empty.")
+
+    # Verify the source has the expected basic structure.
+    STEPProcessor().inspect(source)
+
+    content = source.read_text(encoding="latin-1")
+
+    string = r"'(?:''|[^'])*'"
+    values = rf"\(\s*{string}(?:\s*,\s*{string})*\s*\)"
+
+    pattern = re.compile(
+        rf"FILE_NAME\s*\(\s*"
+        rf"(?P<name>{string})\s*,\s*"
+        rf"(?P<timestamp>{string})\s*,\s*"
+        rf"(?P<authors>{values})\s*,\s*"
+        rf"(?P<organizations>{values})\s*,\s*"
+        rf"(?P<preprocessor>{string})\s*,\s*"
+        rf"(?P<system>{string})\s*,\s*"
+        rf"(?P<authorization>{string})\s*"
+        rf"\)\s*;",
+        re.IGNORECASE,
+    )
+
+    header = re.search(
+        r"\bHEADER\s*;(.*?)\bENDSEC\s*;",
+        content,
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    if not header:
+        raise ValueError("Missing STEP header.")
+
+    matches = list(pattern.finditer(header.group()))
+
+    if len(matches) != 1:
+        raise ValueError(
+            "Unsupported or missing FILE_NAME structure."
+        )
+
+    match = matches[0]
+    original_header = header.group()
+    replacement_header = original_header
+
+    fields = {
+        "name": "FILE",
+        "authors": "AUTHOR",
+        "organizations": "ORGANIZATION",
+        "preprocessor": "SOFTWARE",
+        "system": "SYSTEM",
+        "authorization": "AUTHORIZATION",
+    }
+
+    edits = []
+
+    for field, category in fields.items():
+        original = match.group(field)
+
+        replacement = _replace_step_strings(
+            original,
+            category,
+            secret_key,
+        )
+
+        edits.append(
+            (
+                match.start(field),
+                match.end(field),
+                replacement,
+            )
+        )
+
+    # Apply edits backwards to keep string offsets valid.
+    for start, end, replacement in sorted(
+        edits,
+        reverse=True,
+    ):
+        replacement_header = (
+            replacement_header[:start]
+            + replacement
+            + replacement_header[end:]
+        )
+
+    cleaned = (
+        content[:header.start()]
+        + replacement_header
+        + content[header.end():]
+    )
+
+    # Verify the entire DATA section and everything
+    # following it remain unchanged.
+    original_data = re.search(
+        r"\bDATA\s*;.*",
+        content,
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    cleaned_data = re.search(
+        r"\bDATA\s*;.*",
+        cleaned,
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    if not original_data or not cleaned_data:
+        raise ValueError("Missing STEP DATA section.")
+
+    if original_data.group() != cleaned_data.group():
+        raise RuntimeError("STEP DATA section changed.")
+
+    destination.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    destination.write_text(
+        cleaned,
+        encoding="latin-1",
+    )
+
+    # Verify output can pass the structural inspector.
+    try:
+        STEPProcessor().inspect(destination)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+
+    return destination
+
+
 def main():
     root = Path(__file__).resolve().parent.parent
+
     source = root / "data/input/sample.step"
     report_path = root / "data/output/step_report.json"
 
