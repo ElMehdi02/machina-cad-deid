@@ -6,11 +6,16 @@ from pathlib import Path
 class STEPDataProcessor:
     """Conservative STEP DATA parser and validator."""
 
+    
+    
     ENTITY_PATTERN = re.compile(
-        r"^\s*#(\d+)\s*=\s*"
-        r"([A-Za-z_][A-Za-z_0-9]*)\s*\(",
+        r"^\s*#(\d+)\s*=\s*(?:"
+        r"([A-Za-z_][A-Za-z_0-9]*)\s*\("
+        r"|\("
+        r")",
         re.DOTALL,
     )
+
 
     def __init__(self):
         pass
@@ -167,8 +172,16 @@ class STEPDataProcessor:
                     "Unsupported STEP DATA statement."
                 )
 
+            
+            
+            
             entity_id = int(entity_match.group(1))
-            entity_type = entity_match.group(2).upper()
+            entity_type = (
+                entity_match.group(2).upper()
+                if entity_match.group(2)
+                else "COMPLEX_ENTITY"
+            )
+
 
             if entity_id in seen_ids:
                 raise ValueError(
