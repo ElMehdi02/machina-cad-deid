@@ -1,10 +1,33 @@
-
+import pytest
 from pathlib import Path
 
 from src.main import (
     process_folder,
     anonymized_step_name,
 )
+
+
+@pytest.fixture(autouse=True)
+def mock_freecad_validation(monkeypatch):
+    """
+    Keep integration tests deterministic.
+
+    Actual FreeCAD validation is tested separately.
+    """
+    def fake_validation(
+        original,
+        cleaned,
+        freecad_cmd=None,
+    ):
+        return {
+            "status": "PENDING_FREECAD",
+            "reason": "Mocked for integration testing",
+        }
+
+    monkeypatch.setattr(
+        "src.main.validate_with_freecad",
+        fake_validation,
+    )
 
 
 SAMPLE_STEP = """ISO-10303-21;

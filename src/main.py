@@ -19,6 +19,9 @@ from src.step_processor import (
 from src.step_product_anonymizer import STEPProductAnonymizer
 from src.privacy_auditor import PrivacyAuditor
 from src.filename_anonymizer import FilenameAnonymizer
+from src.freecad_validation_runner import (
+    validate_with_freecad,
+)
 
 
 PROCESSORS = {
@@ -34,12 +37,13 @@ PROCESSORS = {
 
 
 def anonymized_step_name(relative, secret_key):
-    anonymizer = FilenameAnonymizer(secret_key)
-    base_name = anonymizer.anonymize_name(relative.name)
+    relative = Path(relative)
 
-    # Include the relative path in a private HMAC so
-    # files with the same basename in different folders
-    # do not overwrite each other.
+    anonymizer = FilenameAnonymizer(secret_key)
+    base_name = anonymizer.anonymize_name(
+        relative.name
+    )
+
     digest = hmac.new(
         secret_key.encode("utf-8"),
         relative.as_posix().encode("utf-8"),
@@ -51,12 +55,22 @@ def anonymized_step_name(relative, secret_key):
     return f"{path.stem}_{digest}{path.suffix}"
 
 
-def process_step(source, relative, output_dir, secret_key):
+def process_step(
+    source,
+    relative,
+    output_dir,
+    secret_key,
+    freecad_cmd=None,
+):
     review_dir = output_dir / "review_required"
-    review_dir.mkdir(parents=True, exist_ok=True)
+    review_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     destination = review_dir / anonymized_step_name(
-        relative, secret_key
+        relative,
+        secret_key,
     )
 
     if destination.exists():
@@ -64,8 +78,6 @@ def process_step(source, relative, output_dir, secret_key):
             "An output with this identifier already exists."
         )
 
-    # TemporaryDirectory removes intermediate files
-    # on normal completion or handled exceptions.
     with tempfile.TemporaryDirectory(
         prefix="machina_step_"
     ) as temporary:
@@ -89,8 +101,6 @@ def process_step(source, relative, output_dir, secret_key):
             cleaned_file,
         )
 
-        # Check that the processed file is structurally
-        # recognizable before moving it to review.
         STEPProcessor().inspect(cleaned_file)
 
         audit = PrivacyAuditor().audit_file(
@@ -105,38 +115,55 @@ def process_step(source, relative, output_dir, secret_key):
                 "Unexpected privacy audit status."
             )
 
-        # This file is intentionally NOT placed in a
-        # directory for approved or released outputs.
+        geometry = validate_with_freecad(
+            source,
+            cleaned_file,
+            freecad_cmd=freecad_cmd,
+        )
+
+        # Geometry status never automatically approves
+        # a file for release.
         shutil.copyfile(cleaned_file, destination)
 
     return {
         "type": "step",
-        "output": str(destination.relative_to(output_dir)),
+        "output": str(
+            destination.relative_to(output_dir)
+        ),
         "replacements": replacements,
         "privacy_status": audit["status"],
         "privacy_findings": audit["finding_count"],
-        "geometry_validation": "PENDING_FREECAD",
+        "geometry_validation": geometry["status"],
         "status": "REVIEW_REQUIRED",
     }
 
 
-def process_folder(input_dir, output_dir, secret_key):
+def process_folder(
+    input_dir,
+    output_dir,
+    secret_key,
+    freecad_cmd=None,
+):
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
 
     if not input_dir.is_dir():
-        raise ValueError("Input directory not found.")
+        raise ValueError(
+            "Input directory not found."
+        )
 
     if (
         input_dir == output_dir
         or input_dir in output_dir.parents
     ):
         raise ValueError(
-            "Output cannot be inside the input directory."
+            "Output cannot be inside input directory."
         )
 
     if not secret_key:
-        raise ValueError("A secret key is required.")
+        raise ValueError(
+            "A secret key is required."
+        )
 
     processors = {
         "pdf": PDFProcessor(secret_key),
@@ -166,11 +193,15 @@ def process_folder(input_dir, output_dir, secret_key):
         kind = PROCESSORS.get(extension)
 
         if kind is None:
-            report["unsupported"].append(str(relative))
-            print(f"UNSUPPORTED: {relative}")
+            report["unsupported"].append(
+                str(relative)
+            )
+
+            print(
+                f"UNSUPPORTED: {relative}"
+            )
             continue
 
-        # STEP files use a separate fail-closed workflow.
         if kind == "step":
             try:
                 step_result = process_step(
@@ -178,6 +209,7 @@ def process_folder(input_dir, output_dir, secret_key):
                     relative,
                     output_dir,
                     secret_key,
+                    freecad_cmd=freecad_cmd,
                 )
 
                 report["review_required"].append(
@@ -186,7 +218,8 @@ def process_folder(input_dir, output_dir, secret_key):
 
                 print(
                     "STEP REVIEW REQUIRED: "
-                    f"{step_result['output']}"
+                    f"{step_result['output']} "
+                    f"({step_result['geometry_validation']})"
                 )
 
             except Exception as error:
@@ -202,7 +235,6 @@ def process_folder(input_dir, output_dir, secret_key):
 
             continue
 
-        # Preserve the behavior of existing processors.
         destination = output_dir / relative
 
         try:
@@ -285,6 +317,12 @@ def main():
         default="data/private/key.txt",
     )
 
+    parser.add_argument(
+        "--freecad-cmd",
+        default=None,
+        help="Path to FreeCADCmd executable",
+    )
+
     args = parser.parse_args()
 
     key_file = Path(args.key_file)
@@ -302,6 +340,7 @@ def main():
         args.input,
         args.output,
         secret_key,
+        freecad_cmd=args.freecad_cmd,
     )
 
 
