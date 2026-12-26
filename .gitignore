@@ -8,3 +8,8 @@ data/
 *.log
 upload_token.txt
 .DS_Store
+
+# Local benchmark data and generated results
+benchmarks/datasets/
+benchmarks/results/
+benchmarks/plots/

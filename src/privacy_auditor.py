@@ -42,20 +42,29 @@ class PrivacyAuditor:
         ),
 
         "PHONE": re.compile(
-            r"(?<!\w)(?:\+?1[\s.-]?)?"
-            r"\(?\d{3}\)?[\s.-]?"
-            r"\d{3}[\s.-]?\d{4}(?!\w)"
+            r"\bPHONE_[a-f0-9]{16}\b"
+            r"|(?<![\w+])\+[1-9][0-9]{0,2}"
+            r"(?:[ .-]?[0-9]){7,14}(?!\w)"
+            r"|(?<!\w)(?:\+?1[ .-]?)?"
+            r"\(?[0-9]{3}\)?[ .-]?"
+            r"[0-9]{3}[ .-]?[0-9]{4}(?!\w)",
+            re.IGNORECASE,
         ),
 
         "PROJECT_ID": re.compile(
-            r"\b(?:PROJ|PROJECT)[-_]"
-            r"[A-Za-z0-9_-]+\b",
+            r"\b(?:PROJ|PROJECT|PRJ)[-_]"
+            r"[A-Za-z0-9_-]+\b"
+            r"|\b(?:PROJ|PROJECT|PRJ)[ ]+"
+            r"(?=[A-Z0-9_-]*[0-9])"
+            r"[A-Z0-9_-]+\b",
             re.IGNORECASE,
         ),
 
         "ACCOUNT": re.compile(
-            r"\b(?:ACCOUNT|ACCT)[\s:#-]*"
-            r"\d{5,16}\b",
+            r"\bACCOUNT_[a-f0-9]{16}\b"
+            r"|\b(?:ACCOUNT|ACCT)[\s:#-]*"
+            r"(?=[A-Z0-9]{0,19}[0-9])"
+            r"[A-Z0-9]{5,20}\b",
             re.IGNORECASE,
         ),
 

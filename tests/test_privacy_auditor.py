@@ -582,3 +582,126 @@ def test_zip_preserves_unverified_classification(tmp_path):
 
     assert report["status"] == "REVIEW_REQUIRED"
     assert "john@example.com" not in str(report)
+    
+def test_audit_international_uk_phone():
+    report = PrivacyAuditor().audit_text(
+        "Contact: +44 20 7946 0958"
+    )
+
+    assert any(
+        item["category"] == "PHONE"
+        for item in report["findings"]
+    )
+
+
+def test_audit_international_french_phone():
+    report = PrivacyAuditor().audit_text(
+        "Contact: +33 1 99 00 12 34"
+    )
+
+    assert any(
+        item["category"] == "PHONE"
+        for item in report["findings"]
+    )
+
+
+def test_audit_alphanumeric_account():
+    report = PrivacyAuditor().audit_text(
+        "ACCOUNT-AB123456"
+    )
+
+    assert any(
+        item["category"] == "ACCOUNT"
+        for item in report["findings"]
+    )
+
+
+def test_audit_prj_identifier():
+    report = PrivacyAuditor().audit_text(
+        "PRJ-ALPHA-2027"
+    )
+
+    assert any(
+        item["category"] == "PROJECT_ID"
+        for item in report["findings"]
+    )
+
+
+def test_audit_registered_phone_pseudonym():
+    from src.pseudonymizer import (
+        Pseudonymizer,
+        provenance_scope,
+    )
+
+    with provenance_scope() as provenance:
+        replacement = Pseudonymizer(
+            "test-key"
+        ).replace_identifier(
+            "PHONE",
+            "412-555-0198",
+        )
+
+        report = PrivacyAuditor(
+            provenance=provenance
+        ).audit_text(replacement)
+
+        assert any(
+            item["category"] == "PHONE"
+            and item["classification"]
+            == "REGISTERED_PSEUDONYM"
+            for item in report["findings"]
+        )
+
+
+def test_audit_registered_account_pseudonym():
+    from src.pseudonymizer import (
+        Pseudonymizer,
+        provenance_scope,
+    )
+
+    with provenance_scope() as provenance:
+        replacement = Pseudonymizer(
+            "test-key"
+        ).replace_identifier(
+            "ACCOUNT",
+            "ACCOUNT-AB123456",
+        )
+
+        report = PrivacyAuditor(
+            provenance=provenance
+        ).audit_text(replacement)
+
+        assert any(
+            item["category"] == "ACCOUNT"
+            and item["classification"]
+            == "REGISTERED_PSEUDONYM"
+            for item in report["findings"]
+        )
+
+
+def test_audit_unknown_phone_pseudonym():
+    report = PrivacyAuditor().audit_text(
+        "PHONE_0123456789abcdef"
+    )
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert any(
+        item["category"] == "PHONE"
+        and item["classification"] == "UNVERIFIED"
+        for item in report["findings"]
+    )
+
+
+def test_audit_unknown_account_pseudonym():
+    report = PrivacyAuditor().audit_text(
+        "ACCOUNT_0123456789abcdef"
+    )
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert any(
+        item["category"] == "ACCOUNT"
+        and item["classification"] == "UNVERIFIED"
+        for item in report["findings"]
+    )
