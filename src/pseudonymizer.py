@@ -48,6 +48,19 @@ def provenance_scope():
         _active_provenance.reset(token)
 
 
+@contextmanager
+def ensure_provenance_scope():
+    """Reuse an active registry or create an isolated one."""
+
+    existing = _active_provenance.get()
+
+    if existing is not None:
+        yield existing
+    else:
+        with provenance_scope() as provenance:
+            yield provenance
+
+
 class Pseudonymizer:
     """Replace detected identifiers consistently using a private key."""
 

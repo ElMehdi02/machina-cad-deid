@@ -705,3 +705,231 @@ def test_audit_unknown_account_pseudonym():
         and item["classification"] == "UNVERIFIED"
         for item in report["findings"]
     )
+    
+
+@pytest.mark.parametrize(
+    "text, category, expected",
+    [
+        (
+            "Telephone: +44 (20) 7946 0950",
+            "PHONE",
+            "+44 (20) 7946 0950",
+        ),
+        (
+            "Telephone: 020 7946 0951",
+            "PHONE",
+            "020 7946 0951",
+        ),
+        (
+            "Reference: (https://example.com/a,b).",
+            "WEBSITE",
+            "https://example.com/a,b",
+        ),
+        (
+            "Reference: (https://example.org/path;version=2).",
+            "WEBSITE",
+            "https://example.org/path;version=2",
+        ),
+        (
+            "PROJECT: NEPTUNE",
+            "PROJECT_ID",
+            "PROJECT: NEPTUNE",
+        ),
+        (
+            "Project ID: AURORA-2028",
+            "PROJECT_ID",
+            "Project ID: AURORA-2028",
+        ),
+        (
+            "Project: PRJ-STEEL-2028",
+            "PROJECT_ID",
+            "PRJ-STEEL-2028",
+        ),
+        (
+            "ACCOUNT-AB-123456",
+            "ACCOUNT",
+            "ACCOUNT-AB-123456",
+        ),
+        (
+            "ACCOUNT_ID_987654",
+            "ACCOUNT",
+            "ACCOUNT_ID_987654",
+        ),
+        (
+            "Account: ACCT-12345",
+            "ACCOUNT",
+            "ACCT-12345",
+        ),
+    ],
+)
+def test_extended_privacy_detection(
+    text, category, expected
+):
+    report = PrivacyAuditor().audit_text(text)
+
+    matches = [
+        item
+        for item in report["findings"]
+        if item["category"] == category
+    ]
+
+    assert len(matches) == 1
+
+    finding = matches[0]
+
+    assert (
+        text[finding["start"]:finding["end"]]
+        == expected
+    )
+
+    assert finding["classification"] == "UNVERIFIED"
+    assert report["status"] == "REVIEW_REQUIRED"
+    assert expected not in str(report)
+
+
+@pytest.mark.parametrize(
+    "category, original, template",
+    [
+        (
+            "EMAIL",
+            "engineer@example.com",
+            "Email: {}",
+        ),
+        (
+            "PHONE",
+            "+44 20 7946 0950",
+            "Telephone: {}",
+        ),
+        (
+            "PROJECT_ID",
+            "PROJ-ALPHA-2028",
+            "Project: {}",
+        ),
+        (
+            "ACCOUNT",
+            "ACCT-12345678",
+            "Account: {}",
+        ),
+        (
+            "WEBSITE",
+            "https://example.org/private",
+            "Reference: ({}).",
+        ),
+    ],
+)
+def test_registered_pseudonym_with_context(
+    category, original, template
+):
+    from src.pseudonymizer import (
+        Pseudonymizer,
+        provenance_scope,
+    )
+
+    with provenance_scope() as provenance:
+        replacement = Pseudonymizer(
+            "fictional-test-key"
+        ).replace_identifier(
+            category,
+            original,
+        )
+
+        text = template.format(replacement)
+
+        report = PrivacyAuditor(
+            provenance=provenance
+        ).audit_text(text)
+
+        matches = [
+            item
+            for item in report["findings"]
+            if item["category"] == category
+        ]
+
+        assert len(matches) == 1
+
+        finding = matches[0]
+
+        assert (
+            finding["classification"]
+            == "REGISTERED_PSEUDONYM"
+        )
+
+        assert (
+            text[finding["start"]:finding["end"]]
+            == replacement
+        )
+
+        assert report["status"] == "REVIEW_REQUIRED"
+        assert replacement not in str(report)
+
+
+def test_auditor_remains_conservative():
+    report = PrivacyAuditor().audit_text(
+        "Volume: 9876543210 mm3"
+    )
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert any(
+        item["category"] == "PHONE"
+        and item["classification"] == "UNVERIFIED"
+        for item in report["findings"]
+    )
+
+
+def test_audit_repeated_identifiers():
+    text = (
+        "Primary: engineer@example.org; "
+        "Backup: engineer@example.org"
+    )
+
+    report = PrivacyAuditor().audit_text(text)
+
+    assert report["finding_count"] == 2
+
+    first, second = report["findings"]
+
+    assert first["start"] != second["start"]
+
+    assert (
+        first["classification"]
+        == second["classification"]
+        == "UNVERIFIED"
+    )
+
+
+def test_registered_url_does_not_hide_original():
+    from src.pseudonymizer import (
+        Pseudonymizer,
+        provenance_scope,
+    )
+
+    with provenance_scope() as provenance:
+        replacement = Pseudonymizer(
+            "fictional-test-key"
+        ).replace_identifier(
+            "WEBSITE",
+            "https://example.org/private",
+        )
+
+        text = (
+            f"Reference: ({replacement}). "
+            "Original: https://example.org/private"
+        )
+
+        report = PrivacyAuditor(
+            provenance=provenance
+        ).audit_text(text)
+
+        classifications = [
+            item["classification"]
+            for item in report["findings"]
+            if item["category"] == "WEBSITE"
+        ]
+
+        assert classifications == [
+            "REGISTERED_PSEUDONYM",
+            "UNVERIFIED",
+        ]
+
+        assert report["status"] == "REVIEW_REQUIRED"

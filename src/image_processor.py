@@ -7,7 +7,10 @@ import pytesseract
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pytesseract import Output
 
-from src.pseudonymizer import Pseudonymizer
+from src.pseudonymizer import (
+    Pseudonymizer,
+    ensure_provenance_scope,
+)
 
 
 SUPPORTED_FORMATS = {
@@ -26,8 +29,14 @@ FONT_PATHS = (
 )
 
 
+class OCRValidationError(RuntimeError):
+    """Unverified sensitive text detected after processing."""
+
+
 class ImageProcessor:
     """OCR-based image de-identification processor."""
+
+    MIN_FONT_SIZE = 12
 
     def __init__(self, secret_key: str):
         self.anonymizer = Pseudonymizer(secret_key)
@@ -170,6 +179,10 @@ class ImageProcessor:
                     )
                 )
 
+                self._image_pseudonyms.add(
+                    (detection.type, replacement)
+                )
+
                 replacements.append(
                     (
                         (left, top, right, bottom),
@@ -179,8 +192,30 @@ class ImageProcessor:
 
         return replacements
 
+    @staticmethod
+    def _mask_region(image, box):
+        """Permanently overwrite a detected sensitive region."""
+
+        left, top, right, bottom = box
+
+        width = right - left
+        height = bottom - top
+
+        if width <= 0 or height <= 0:
+            raise RuntimeError(
+                "Invalid OCR replacement region."
+            )
+
+        tile = Image.new(
+            "RGB",
+            (width, height),
+            "black",
+        )
+
+        image.paste(tile, (left, top))
+
     def _draw_replacement(self, image, box, replacement):
-        """Fit replacement text inside its original area."""
+        """Render readable pseudonyms or securely mask the region."""
 
         left, top, right, bottom = box
 
@@ -200,7 +235,16 @@ class ImageProcessor:
 
         draw = ImageDraw.Draw(tile)
 
-        for size in range(max(6, height), 5, -1):
+        minimum_size = max(
+            self.MIN_FONT_SIZE,
+            int(height * 0.55),
+        )
+
+        for size in range(
+            height,
+            minimum_size - 1,
+            -1,
+        ):
             font = self._load_font(size)
 
             bounds = draw.textbbox(
@@ -213,27 +257,25 @@ class ImageProcessor:
             text_height = bounds[3] - bounds[1]
 
             if (
-                text_width <= width
-                and text_height <= height
+                text_width <= width - 4
+                and text_height <= height - 2
             ):
                 draw.text(
-                    (-bounds[0], -bounds[1]),
+                    (
+                        2 - bounds[0],
+                        (height - text_height) // 2
+                        - bounds[1],
+                    ),
                     replacement,
                     fill="black",
                     font=font,
                 )
 
                 image.paste(tile, (left, top))
-                return
+                return True
 
-        # If a pseudonym cannot fit, use a solid mask.
-        tile = Image.new(
-            "RGB",
-            (width, height),
-            "black",
-        )
-
-        image.paste(tile, (left, top))
+        self._mask_region(image, box)
+        return False
 
     @staticmethod
     def _validate_metadata(path, expected_size):
@@ -279,7 +321,7 @@ class ImageProcessor:
                     )
 
     def _validate_ocr(self, path):
-        """Check the saved image for detectable identifiers."""
+        """Reject detectable identifiers without local provenance."""
 
         with Image.open(path) as cleaned:
             text = pytesseract.image_to_string(
@@ -289,23 +331,39 @@ class ImageProcessor:
 
         detections = self.anonymizer.detector.detect(text)
 
-        # Generated pseudonyms may also resemble identifiers.
-        # Only allow values recognized as generated replacements.
+        allowed = getattr(
+            self,
+            "_image_pseudonyms",
+            frozenset(),
+        )
+
         for detection in detections:
-            replacement = (
-                self.anonymizer.replace_identifier(
-                    detection.type,
-                    detection.value,
-                )
+            record = (
+                detection.type,
+                detection.value,
             )
 
-            if detection.value != replacement:
-                raise RuntimeError(
+            if record not in allowed:
+                raise OCRValidationError(
                     "Possible sensitive text remains. "
                     "Manual review is required."
                 )
 
     def process(self, input_path, output_path):
+        """Process an image with operation-local validation."""
+
+        with ensure_provenance_scope():
+            self._image_pseudonyms = set()
+
+            try:
+                return self._process_image(
+                    input_path,
+                    output_path,
+                )
+            finally:
+                self._image_pseudonyms = frozenset()
+
+    def _process_image(self, input_path, output_path):
         input_path = Path(input_path)
         output_path = Path(output_path)
 
@@ -354,12 +412,23 @@ class ImageProcessor:
                 fill="white",
             )
 
+        rendered_pseudonyms = set()
+
         for box, replacement in replacements:
-            self._draw_replacement(
+            rendered = self._draw_replacement(
                 image,
                 box,
                 replacement,
             )
+
+            if rendered:
+                rendered_pseudonyms.add(replacement)
+
+        self._image_pseudonyms = {
+            (category, value)
+            for category, value in self._image_pseudonyms
+            if value in rendered_pseudonyms
+        }
 
         output_path.parent.mkdir(
             parents=True,
@@ -394,7 +463,30 @@ class ImageProcessor:
                 image.size,
             )
 
-            self._validate_ocr(temporary_path)
+            try:
+                self._validate_ocr(temporary_path)
+
+            except OCRValidationError:
+                # Retry using irreversible pixel masking.
+                # Do not allow generated pseudonyms in this attempt.
+                self._image_pseudonyms.clear()
+
+                for box, replacement in replacements:
+                    self._mask_region(image, box)
+
+                image.save(
+                    temporary_path,
+                    format=output_format,
+                    **options,
+                )
+
+                self._validate_metadata(
+                    temporary_path,
+                    image.size,
+                )
+
+                # Reject the output if validation still fails.
+                self._validate_ocr(temporary_path)
 
             os.replace(
                 temporary_path,

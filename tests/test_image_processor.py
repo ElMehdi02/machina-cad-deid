@@ -244,3 +244,299 @@ def test_failed_validation_prevents_output(
         processor.process(source, output)
 
     assert not output.exists()
+
+
+def test_ocr_accepts_generated_pseudonym(
+    tmp_path,
+    monkeypatch,
+):
+    path = tmp_path / "cleaned.png"
+
+    Image.new(
+        "RGB", (600, 400), "white"
+    ).save(path)
+
+    processor = ImageProcessor("fictional-test-key")
+
+    replacement = processor.anonymizer.replace_identifier(
+        "EMAIL",
+        "engineer@example.com",
+    )
+
+    processor._image_pseudonyms = {
+        ("EMAIL", replacement)
+    }
+
+    monkeypatch.setattr(
+        pytesseract,
+        "image_to_string",
+        lambda *args, **kwargs: replacement,
+    )
+
+    processor._validate_ocr(path)
+
+
+def test_ocr_rejects_original_identifier(
+    tmp_path,
+    monkeypatch,
+):
+    path = tmp_path / "cleaned.png"
+
+    Image.new(
+        "RGB", (600, 400), "white"
+    ).save(path)
+
+    processor = ImageProcessor("fictional-test-key")
+
+    monkeypatch.setattr(
+        pytesseract,
+        "image_to_string",
+        lambda *args, **kwargs: "engineer@example.com",
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Possible sensitive text remains",
+    ):
+        processor._validate_ocr(path)
+
+
+def test_ocr_rejects_unregistered_pseudonym(
+    tmp_path,
+    monkeypatch,
+):
+    path = tmp_path / "cleaned.png"
+
+    Image.new(
+        "RGB", (600, 400), "white"
+    ).save(path)
+
+    processor = ImageProcessor("fictional-test-key")
+
+    fake_pseudonym = (
+        "email_0123456789abcdef@redacted.invalid"
+    )
+
+    monkeypatch.setattr(
+        pytesseract,
+        "image_to_string",
+        lambda *args, **kwargs: fake_pseudonym,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Possible sensitive text remains",
+    ):
+        processor._validate_ocr(path)
+
+
+def test_image_provenance_cleared_after_failure(
+    tmp_path,
+    monkeypatch,
+):
+    processor = ImageProcessor("fictional-test-key")
+
+    def simulated_failure(*args, **kwargs):
+        processor._image_pseudonyms.add(
+            ("EMAIL", "temporary@example.invalid")
+        )
+
+        raise RuntimeError("Simulated failure")
+
+    monkeypatch.setattr(
+        processor,
+        "_process_image",
+        simulated_failure,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Simulated failure",
+    ):
+        processor.process(
+            tmp_path / "original.png",
+            tmp_path / "cleaned.png",
+        )
+
+    assert not processor._image_pseudonyms
+
+
+def test_nested_provenance_preserved():
+    from src.pseudonymizer import (
+        provenance_scope,
+        ensure_provenance_scope,
+    )
+
+    with provenance_scope() as outer:
+        with ensure_provenance_scope() as inner:
+            assert inner is outer
+
+
+def test_standalone_provenance_isolated():
+    from src.pseudonymizer import (
+        ensure_provenance_scope,
+    )
+
+    with ensure_provenance_scope() as first:
+        first.register("EMAIL", "test@example.invalid")
+
+    with ensure_provenance_scope() as second:
+        assert second is not first
+        assert second.count() == 0
+
+
+def test_long_pseudonym_uses_secure_mask():
+    processor = ImageProcessor("fictional-test-key")
+
+    image = Image.new(
+        "RGB", (300, 100), "white"
+    )
+
+    rendered = processor._draw_replacement(
+        image,
+        (20, 20, 80, 40),
+        "PROJECT_0123456789abcdef",
+    )
+
+    assert rendered is False
+
+    region = image.crop((20, 20, 80, 40))
+
+    assert all(
+        pixel == (0, 0, 0)
+        for pixel in region.getdata()
+    )
+
+    assert image.getpixel((10, 10)) == (
+        255, 255, 255
+    )
+
+
+def test_readable_pseudonym_rendering():
+    processor = ImageProcessor("fictional-test-key")
+
+    image = Image.new(
+        "RGB", (1000, 150), "white"
+    )
+
+    rendered = processor._draw_replacement(
+        image,
+        (20, 20, 900, 100),
+        "PROJECT_0123456789abcdef",
+    )
+
+    assert rendered is True
+
+    region = image.crop((20, 20, 900, 100))
+
+    colors = set(region.getdata())
+
+    assert (0, 0, 0) in colors
+    assert (255, 255, 255) in colors
+
+
+def test_ocr_failure_triggers_masking(
+    tmp_path,
+    monkeypatch,
+):
+    from src.image_processor import OCRValidationError
+
+    source = tmp_path / "original.png"
+    output = tmp_path / "cleaned.png"
+
+    Image.new(
+        "RGB", (600, 200), "white"
+    ).save(source)
+
+    processor = ImageProcessor("fictional-test-key")
+
+    monkeypatch.setattr(
+        processor,
+        "_find_replacements",
+        lambda image: [
+            (
+                (20, 20, 500, 80),
+                "PROJECT_0123456789abcdef",
+            )
+        ],
+    )
+
+    attempts = []
+
+    def simulated_validation(path):
+        attempts.append(path)
+
+        if len(attempts) == 1:
+            raise OCRValidationError(
+                "Simulated OCR recognition failure."
+            )
+
+        with Image.open(path) as image:
+            region = image.crop((20, 20, 500, 80))
+
+            assert all(
+                pixel == (0, 0, 0)
+                for pixel in region.getdata()
+            )
+
+    monkeypatch.setattr(
+        processor,
+        "_validate_ocr",
+        simulated_validation,
+    )
+
+    count = processor.process(source, output)
+
+    assert count == 1
+    assert len(attempts) == 2
+    assert output.exists()
+
+
+def test_second_ocr_failure_rejects_output(
+    tmp_path,
+    monkeypatch,
+):
+    from src.image_processor import OCRValidationError
+
+    source = tmp_path / "original.png"
+    output = tmp_path / "cleaned.png"
+
+    Image.new(
+        "RGB", (600, 200), "white"
+    ).save(source)
+
+    processor = ImageProcessor("fictional-test-key")
+
+    monkeypatch.setattr(
+        processor,
+        "_find_replacements",
+        lambda image: [
+            (
+                (20, 20, 500, 80),
+                "PROJECT_0123456789abcdef",
+            )
+        ],
+    )
+
+    attempts = []
+
+    def failed_validation(path):
+        attempts.append(path)
+
+        raise OCRValidationError(
+            "Unverified sensitive text remains."
+        )
+
+    monkeypatch.setattr(
+        processor,
+        "_validate_ocr",
+        failed_validation,
+    )
+
+    with pytest.raises(OCRValidationError):
+        processor.process(source, output)
+
+    assert len(attempts) == 2
+    assert not output.exists()
+    assert source.exists()
+    assert not processor._image_pseudonyms

@@ -17,7 +17,7 @@ class Detection:
 class SensitiveInfoDetector:
     """Context-aware sensitive information detector."""
 
-    VERSION = "2.0"
+    VERSION = "3.1"
 
     ENGINEERING_CONTEXT = re.compile(
         r"\b(?:"
@@ -28,10 +28,17 @@ class SensitiveInfoDetector:
         r"material\s+code|"
         r"component\s*(?:number|id)|"
         r"drawing\s*(?:number|id)|"
-        r"dimension|"
-        r"coordinate|"
-        r"measurement|"
-        r"revision"
+        r"batch\s*(?:number|no\.?|id)|"
+        r"order\s+quantity|"
+        r"surface\s+area|"
+        r"volume|area|"
+        r"dimension|coordinate|measurement|"
+        r"revision|diameter|radius|"
+        r"length|width|height|thickness|"
+        r"pressure|temperature|density|"
+        r"mass|weight|torque|"
+        r"voltage|current|frequency|"
+        r"mesh\s+elements"
         r")\s*[:=#]?\s*[+-]?\s*$",
         re.IGNORECASE,
     )
@@ -45,9 +52,29 @@ class SensitiveInfoDetector:
     INTERNATIONAL_PHONE = re.compile(
         r"(?<![\w+])"
         r"\+[1-9][0-9]{0,2}"
-        r"(?:[ .-]?[0-9]){7,14}"
+        r"(?:[ .-]?(?:\([0-9]{1,5}\)|[0-9])){5,14}"
         r"(?!\w)"
     )
+
+    LOCAL_PHONE = re.compile(
+        r"(?<!\w)"
+        r"0[0-9]{1,4}"
+        r"(?:[ .-]?[0-9]){7,10}"
+        r"(?!\w)"
+    )
+
+    COMMON_PROJECT_WORDS = {
+        "based",
+        "related",
+        "specific",
+        "management",
+        "planning",
+        "level",
+        "wide",
+        "oriented",
+        "driven",
+        "focused",
+    }
 
     def __init__(self):
         self.patterns = {
@@ -66,25 +93,31 @@ class SensitiveInfoDetector:
 
             "WEBSITE": re.compile(
                 r"\b(?:https?://|www\.)"
-                r"""[^\s,;<>"']+""",
+                r"""[^\s<>"']+""",
                 re.IGNORECASE,
             ),
 
             "PROJECT_ID": re.compile(
                 r"\b(?:PROJECT|PROJ|PRJ)"
-                r"(?:[-_]+[A-Z0-9]+"
+                r"(?:"
+                r"(?:[ ]+ID)?[ ]*:[ ]*"
+                r"[A-Z0-9]+(?:[-_][A-Z0-9]+)*"
+                r"|[-_]+[A-Z0-9]+"
                 r"(?:[-_][A-Z0-9]+)*"
                 r"|[ ]+(?=[A-Z0-9_-]*\d)"
                 r"[A-Z0-9]+"
-                r"(?:[-_][A-Z0-9]+)*)\b",
+                r"(?:[-_][A-Z0-9]+)*"
+                r")\b",
                 re.IGNORECASE,
             ),
 
             "ACCOUNT": re.compile(
                 r"\b(?:ACCOUNT|ACCT)"
-                r"[\s:#-]*"
-                r"(?=[A-Z0-9]{0,19}[0-9])"
-                r"[A-Z0-9]{5,20}\b",
+                r"(?:[ _-]+ID)?"
+                r"[\s:#_-]*"
+                r"(?=[A-Z0-9_-]{0,24}[0-9])"
+                r"[A-Z0-9]+"
+                r"(?:[-_][A-Z0-9]+)*\b",
                 re.IGNORECASE,
             ),
         }
@@ -115,12 +148,15 @@ class SensitiveInfoDetector:
 
         return value
 
-    def _is_engineering_number(self, text, start):
+    def _has_phone_context(self, text, start):
         prefix = text[max(0, start - 100):start]
+        return bool(self.PHONE_CONTEXT.search(prefix))
 
-        # Explicit phone labels take priority.
-        if self.PHONE_CONTEXT.search(prefix):
+    def _is_engineering_number(self, text, start):
+        if self._has_phone_context(text, start):
             return False
+
+        prefix = text[max(0, start - 100):start]
 
         return bool(
             self.ENGINEERING_CONTEXT.search(prefix)
@@ -129,13 +165,43 @@ class SensitiveInfoDetector:
     @staticmethod
     def _valid_international_phone(value):
         digits = re.sub(r"\D", "", value)
-
         return 8 <= len(digits) <= 15
+
+    @staticmethod
+    def _valid_account(value):
+        body = re.sub(
+            r"^(?:ACCOUNT|ACCT)"
+            r"(?:[ _-]+ID)?"
+            r"[\s:#_-]*",
+            "",
+            value,
+            flags=re.IGNORECASE,
+        )
+
+        compact = re.sub(r"[-_]", "", body)
+
+        return (
+            5 <= len(compact) <= 20
+            and any(char.isdigit() for char in compact)
+        )
+
+    def _valid_project(self, value):
+        suffix = re.sub(
+            r"^(?:PROJECT|PROJ|PRJ)[-_]+",
+            "",
+            value,
+            flags=re.IGNORECASE,
+        )
+
+        if suffix.casefold() in self.COMMON_PROJECT_WORDS:
+            return False
+
+        return True
 
     def detect(self, text):
         results = []
 
-        # International phone candidates.
+        # International phone numbers.
         for match in self.INTERNATIONAL_PHONE.finditer(text):
             value = match.group()
 
@@ -143,8 +209,30 @@ class SensitiveInfoDetector:
                 continue
 
             if self._is_engineering_number(
-                text,
-                match.start(),
+                text, match.start()
+            ):
+                continue
+
+            results.append(
+                Detection(
+                    type="PHONE",
+                    value=value,
+                    start=match.start(),
+                    end=match.end(),
+                )
+            )
+
+        # Additional local phone formats.
+        # Require explicit telephone context.
+        for match in self.LOCAL_PHONE.finditer(text):
+            value = match.group()
+            digits = re.sub(r"\D", "", value)
+
+            if not 9 <= len(digits) <= 11:
+                continue
+
+            if not self._has_phone_context(
+                text, match.start()
             ):
                 continue
 
@@ -166,8 +254,7 @@ class SensitiveInfoDetector:
 
                 if category == "PHONE":
                     if self._is_engineering_number(
-                        text,
-                        start,
+                        text, start
                     ):
                         continue
 
@@ -178,6 +265,38 @@ class SensitiveInfoDetector:
                         continue
 
                     end = start + len(value)
+
+                elif category == "ACCOUNT":
+                    nested = re.match(
+                        r"^(?:ACCOUNT|ACCT)"
+                        r"(?:[ ]+ID)?[ ]*:[ ]*"
+                        r"(?=(?:ACCOUNT|ACCT)[-_])",
+                        value,
+                        re.IGNORECASE,
+                    )
+
+                    if nested:
+                        start += nested.end()
+                        value = text[start:end]
+
+                    if not self._valid_account(value):
+                        continue
+
+                elif category == "PROJECT_ID":
+                    nested = re.match(
+                        r"^(?:PROJECT|PROJ|PRJ)"
+                        r"(?:[ ]+ID)?[ ]*:[ ]*"
+                        r"(?=(?:PROJECT|PROJ|PRJ)[-_])",
+                        value,
+                        re.IGNORECASE,
+                    )
+
+                    if nested:
+                        start += nested.end()
+                        value = text[start:end]
+
+                    if not self._valid_project(value):
+                        continue
 
                 results.append(
                     Detection(
@@ -220,31 +339,28 @@ if __name__ == "__main__":
     detector = SensitiveInfoDetector()
 
     sample = """
-    Email: john.smith@example.com
-    Phone: 412-555-0198
-    International phone: +44 20 7946 0958
-    International phone: +33 1 99 00 12 34
-    Website: https://example.com.
-    Documentation (https://example.org/manual).
-    Project: PROJECT-FALCON
-    Account: ACCOUNT-AB123456
-    Part number: 1234567890
-    Numeric property: -1234567890
-    Engineering serial: 9876543210
-    Material: Aluminum 6061
-    Dimension: 120 mm
+    Supplier telephone: +44 (20) 7946 0950
+    Supplier telephone: 020 7946 0951
+    Reference: (https://example.com/a,b).
+    Reference: (https://example.org/path;version=2).
+    Internal reference: PROJECT: NEPTUNE
+    Internal reference: Project ID: AURORA-2028
+    Billing reference: ACCOUNT-AB-123456
+    Billing reference: ACCOUNT_ID_987654
+    Volume: 9876543210 mm3
+    Surface area: 1234567890 mm2
+    Project-based manufacturing workflow
+    Batch number: 1234567890
+    Order quantity: 1234567890
     """
 
     detections = detector.detect(sample)
 
     print("\nMACHINA CAD DE-ID")
-    print("SENSITIVE INFORMATION DETECTOR V2")
-    print("-" * 55)
+    print("SENSITIVE INFORMATION DETECTOR V3")
+    print("-" * 60)
 
     for detection in detections:
-        print(
-            f"{detection.type}: "
-            f"{detection.value}"
-        )
+        print(f"{detection.type}: {detection.value}")
 
     print(f"\nTotal detections: {len(detections)}")

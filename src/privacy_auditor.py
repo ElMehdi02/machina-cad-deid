@@ -35,6 +35,8 @@ class PrivacyAuditor:
         ".tiff",
     }
 
+    VERSION = "2.0"
+
     PATTERNS = {
         "EMAIL": re.compile(
             r"\b[A-Za-z0-9._%+-]+@"
@@ -44,7 +46,10 @@ class PrivacyAuditor:
         "PHONE": re.compile(
             r"\bPHONE_[a-f0-9]{16}\b"
             r"|(?<![\w+])\+[1-9][0-9]{0,2}"
-            r"(?:[ .-]?[0-9]){7,14}(?!\w)"
+            r"(?:[ .-]?(?:\([0-9]{1,5}\)|[0-9])){5,14}"
+            r"(?!\w)"
+            r"|(?<!\w)0[0-9]{2,4}[ .-]"
+            r"[0-9]{3,4}[ .-][0-9]{3,4}(?!\w)"
             r"|(?<!\w)(?:\+?1[ .-]?)?"
             r"\(?[0-9]{3}\)?[ .-]?"
             r"[0-9]{3}[ .-]?[0-9]{4}(?!\w)",
@@ -52,19 +57,24 @@ class PrivacyAuditor:
         ),
 
         "PROJECT_ID": re.compile(
-            r"\b(?:PROJ|PROJECT|PRJ)[-_]"
-            r"[A-Za-z0-9_-]+\b"
-            r"|\b(?:PROJ|PROJECT|PRJ)[ ]+"
-            r"(?=[A-Z0-9_-]*[0-9])"
-            r"[A-Z0-9_-]+\b",
+            r"\b(?:PROJ|PROJECT|PRJ)"
+            r"(?:"
+            r"[-_]+[A-Z0-9]+(?:[-_][A-Z0-9]+)*"
+            r"|(?:[ ]+ID)?[ ]*:[ ]*"
+            r"[A-Z0-9]+(?:[-_][A-Z0-9]+)*"
+            r"|[ ]+(?=[A-Z0-9_-]*[0-9])"
+            r"[A-Z0-9_-]+"
+            r")\b",
             re.IGNORECASE,
         ),
 
         "ACCOUNT": re.compile(
             r"\bACCOUNT_[a-f0-9]{16}\b"
-            r"|\b(?:ACCOUNT|ACCT)[\s:#-]*"
-            r"(?=[A-Z0-9]{0,19}[0-9])"
-            r"[A-Z0-9]{5,20}\b",
+            r"|\b(?:ACCOUNT|ACCT)"
+            r"(?:[ _-]+ID)?"
+            r"[ \t:#_-]*"
+            r"(?=[A-Z0-9_-]{0,24}[0-9])"
+            r"[A-Z0-9]+(?:[-_][A-Z0-9]+)*\b",
             re.IGNORECASE,
         ),
 
@@ -96,18 +106,78 @@ class PrivacyAuditor:
 
         return "UNVERIFIED"
 
+    @staticmethod
+    def _normalize_match(category, value, start):
+        """Adjust boundaries without modifying source content."""
+
+        if category == "WEBSITE":
+            value = value.rstrip(".,;:!?")
+
+            brackets = {
+                ")": "(",
+                "]": "[",
+                "}": "{",
+            }
+
+            while value and value[-1] in brackets:
+                closing = value[-1]
+                opening = brackets[closing]
+
+                if value.count(closing) <= value.count(opening):
+                    break
+
+                value = value[:-1].rstrip(".,;:!?")
+
+        elif category in {"PROJECT_ID", "ACCOUNT"}:
+            if category == "PROJECT_ID":
+                prefixes = r"(?:PROJECT|PROJ|PRJ)"
+            else:
+                prefixes = r"(?:ACCOUNT|ACCT)"
+
+            nested = re.match(
+                r"^" + prefixes
+                + r"(?:[ ]+ID)?[ ]*:[ ]*"
+                + r"(?=" + prefixes + r"[-_])",
+                value,
+                re.IGNORECASE,
+            )
+
+            if nested:
+                start += nested.end()
+                value = value[nested.end():]
+
+        return value, start, start + len(value)
+
     def audit_text(self, text):
         findings = []
+        seen = set()
 
         for category, pattern in self.PATTERNS.items():
             for match in pattern.finditer(text):
+                value, start, end = self._normalize_match(
+                    category,
+                    match.group(0),
+                    match.start(),
+                )
+
+                if not value:
+                    continue
+
+                identity = (category, start, end)
+
+                if identity in seen:
+                    continue
+
+                seen.add(identity)
+
                 findings.append({
                     "category": category,
                     "classification": self.classify_match(
-                        category, match.group(0)
+                        category,
+                        value,
                     ),
-                    "start": match.start(),
-                    "end": match.end(),
+                    "start": start,
+                    "end": end,
                 })
 
         findings.sort(
