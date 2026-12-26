@@ -4,14 +4,21 @@ import json
 import sys
 from pathlib import Path
 
-# Allow imports from the project root.
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 
-from src.step_geometry_validator import compare_geometry
+ROOT = Path(__file__).resolve().parent.parent
+
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.step_geometry_validator import (
+    compare_geometry,
+    NoGeometryError,
+    GeometryMismatchError,
+)
 
 
 def sha256_file(path):
+    """Calculate the SHA256 hash of a file."""
     digest = hashlib.sha256()
 
     with Path(path).open("rb") as source:
@@ -25,35 +32,48 @@ def sha256_file(path):
 
 
 def run_worker(original, cleaned, report_path):
+    """
+    Validate STEP geometry and create a JSON report.
+
+    MATCHED_METRICS: Measurements match.
+    NO_GEOMETRY: Original has no importable solids.
+    FAILED: Geometry mismatch or geometry lost.
+    ERROR: Unexpected validation failure.
+    """
+
     original = Path(original).resolve()
     cleaned = Path(cleaned).resolve()
     report_path = Path(report_path).resolve()
 
-    # These hashes bind the report to the exact
-    # files used in the geometry comparison.
     original_hash = sha256_file(original)
     cleaned_hash = sha256_file(cleaned)
 
+    report = {
+        "original_sha256": original_hash,
+        "cleaned_sha256": cleaned_hash,
+    }
+
     try:
-        result = compare_geometry(original, cleaned)
+        metrics = compare_geometry(original, cleaned)
 
-        if result.get("geometry_preserved") is not True:
-            raise ValueError("Geometry comparison failed.")
+        if metrics.get("geometry_preserved") is True:
+            report["status"] = "MATCHED_METRICS"
+            report["metrics"] = metrics
+        else:
+            report["status"] = "FAILED"
+            report["error"] = "GeometryMismatch"
 
-        report = {
-            "status": "MATCHED_METRICS",
-            "original_sha256": original_hash,
-            "cleaned_sha256": cleaned_hash,
-            "metrics": result,
-        }
+    except NoGeometryError:
+        report["status"] = "NO_GEOMETRY"
+        report["error"] = "OriginalHasNoGeometry"
+
+    except GeometryMismatchError:
+        report["status"] = "FAILED"
+        report["error"] = "GeometryMismatch"
 
     except Exception as error:
-        report = {
-            "status": "FAILED",
-            "error": type(error).__name__,
-            "original_sha256": original_hash,
-            "cleaned_sha256": cleaned_hash,
-        }
+        report["status"] = "ERROR"
+        report["error"] = type(error).__name__
 
     report_path.parent.mkdir(
         parents=True,

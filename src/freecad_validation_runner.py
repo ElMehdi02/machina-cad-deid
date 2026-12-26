@@ -1,18 +1,28 @@
 
+import argparse
 import hashlib
+import json
+import os
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 WORKER = (
-    Path(__file__).resolve().parent
-    / "freecad_geometry_worker.py"
+    PROJECT_ROOT / "src" / "freecad_geometry_worker.py"
+)
+
+DEFAULT_FREECAD_CMD = (
+    "/Applications/FreeCAD.app/Contents/"
+    "Resources/bin/freecadcmd"
 )
 
 
 def sha256_file(path):
+    """Return the SHA256 hash of a file."""
     digest = hashlib.sha256()
 
     with Path(path).open("rb") as source:
@@ -26,28 +36,64 @@ def sha256_file(path):
 
 
 def find_freecad_command():
-    # Command-line installations.
+    """Locate FreeCAD's command-line executable."""
+
     for name in ("FreeCADCmd", "freecadcmd"):
         found = shutil.which(name)
+
         if found:
             return found
 
-    # Common macOS app-bundle locations.
-    candidates = (
-        "/Applications/FreeCAD.app/Contents/"
-        "Resources/bin/freecadcmd",
-
-        "/Applications/FreeCAD.app/Contents/"
-        "MacOS/FreeCADCmd",
-    )
+    candidates = [
+        DEFAULT_FREECAD_CMD,
+        "/Applications/FreeCAD.app/Contents/MacOS/FreeCADCmd",
+    ]
 
     for candidate in candidates:
         path = Path(candidate)
 
-        if path.is_file():
+        if path.is_file() and os.access(path, os.X_OK):
             return str(path)
 
     return None
+
+
+def create_launcher(
+    launcher_path,
+    original,
+    cleaned,
+    report_path,
+):
+    """
+    Create a temporary Python launcher for FreeCAD.
+
+    Explicitly run the worker and exit FreeCAD,
+    avoiding the interactive Python console.
+    """
+
+    launcher_code = f"""
+import sys
+
+sys.path.insert(0, {str(PROJECT_ROOT)!r})
+
+from src.freecad_geometry_worker import run_worker
+
+try:
+    success = run_worker(
+        {str(original)!r},
+        {str(cleaned)!r},
+        {str(report_path)!r},
+    )
+except Exception:
+    success = False
+
+raise SystemExit(0 if success else 1)
+"""
+
+    Path(launcher_path).write_text(
+        launcher_code,
+        encoding="utf-8",
+    )
 
 
 def validate_with_freecad(
@@ -56,7 +102,19 @@ def validate_with_freecad(
     freecad_cmd=None,
     timeout=120,
 ):
-    import json
+    """
+    Compare original and cleaned STEP geometry.
+
+    Possible statuses:
+        MATCHED_METRICS
+        NO_GEOMETRY
+        FAILED
+        ERROR
+        PENDING_FREECAD
+
+    Geometry validation never provides automatic
+    approval to release a STEP file.
+    """
 
     original = Path(original).resolve()
     cleaned = Path(cleaned).resolve()
@@ -75,13 +133,13 @@ def validate_with_freecad(
     if not command:
         return {
             "status": "PENDING_FREECAD",
-            "reason": "FreeCAD command not configured",
+            "reason": "FreeCAD executable not found",
         }
 
     if not WORKER.is_file():
         return {
             "status": "ERROR",
-            "reason": "Validation worker missing",
+            "reason": "FreeCAD geometry worker missing",
         }
 
     original_hash = sha256_file(original)
@@ -90,27 +148,44 @@ def validate_with_freecad(
     with tempfile.TemporaryDirectory(
         prefix="machina_validation_"
     ) as temporary:
-        report_path = Path(temporary) / "result.json"
+
+        temporary = Path(temporary)
+
+        report_path = temporary / "result.json"
+        launcher_path = temporary / "launch_validation.py"
+
+        create_launcher(
+            launcher_path,
+            original,
+            cleaned,
+            report_path,
+        )
 
         try:
             completed = subprocess.run(
                 [
                     command,
-                    str(WORKER),
-                    str(original),
-                    str(cleaned),
-                    str(report_path),
+                    "-c",
+                    str(launcher_path),
                 ],
                 capture_output=True,
                 text=True,
                 timeout=timeout,
                 check=False,
+                cwd=str(PROJECT_ROOT),
+                stdin=subprocess.DEVNULL,
             )
 
-        except (OSError, subprocess.TimeoutExpired):
+        except subprocess.TimeoutExpired:
             return {
                 "status": "ERROR",
-                "reason": "FreeCAD process unavailable or timed out",
+                "reason": "FreeCAD validation timed out",
+            }
+
+        except OSError:
+            return {
+                "status": "ERROR",
+                "reason": "Could not start FreeCAD",
             }
 
         if not report_path.is_file():
@@ -124,33 +199,48 @@ def validate_with_freecad(
                 report_path.read_text(encoding="utf-8")
             )
 
-            # Refuse reports for different file contents.
-            if (
-                report["original_sha256"] != original_hash
-                or report["cleaned_sha256"] != cleaned_hash
-            ):
-                raise ValueError("File hashes did not match.")
+            if not isinstance(report, dict):
+                raise ValueError("Invalid report structure")
 
-            if report["status"] == "MATCHED_METRICS":
+            if (
+                report.get("original_sha256") != original_hash
+                or report.get("cleaned_sha256") != cleaned_hash
+            ):
+                raise ValueError(
+                    "Validation report hash mismatch"
+                )
+
+            # Verify that inputs were not modified
+            # while FreeCAD was validating them.
+            if (
+                sha256_file(original) != original_hash
+                or sha256_file(cleaned) != cleaned_hash
+            ):
+                raise ValueError(
+                    "STEP files changed during validation"
+                )
+
+            status = report.get("status")
+
+            if status == "MATCHED_METRICS":
+                metrics = report.get("metrics")
+
                 if completed.returncode != 0:
                     raise ValueError(
-                        "FreeCAD returned an error."
+                        "FreeCAD returned a nonzero exit code"
                     )
 
-                metrics = report["metrics"]
-
-                if metrics["geometry_preserved"] is not True:
+                if not isinstance(metrics, dict):
                     raise ValueError(
-                        "Geometry comparison not confirmed."
+                        "Missing geometry metrics"
                     )
 
-                # Ensure files were not changed during validation.
                 if (
-                    sha256_file(original) != original_hash
-                    or sha256_file(cleaned) != cleaned_hash
+                    metrics.get("geometry_preserved")
+                    is not True
                 ):
                     raise ValueError(
-                        "File contents changed during validation."
+                        "Geometry preservation not confirmed"
                     )
 
                 return {
@@ -158,27 +248,75 @@ def validate_with_freecad(
                     "metrics": metrics,
                 }
 
-            return {
-                "status": "FAILED",
-                "reason": "Geometry validation failed",
-            }
+            if status == "NO_GEOMETRY":
+                return {
+                    "status": "NO_GEOMETRY",
+                    "reason": (
+                        "No importable geometry was found "
+                        "during STEP validation"
+                    ),
+                }
 
-        except (ValueError, KeyError, TypeError, OSError):
+            if status == "FAILED":
+                result = {
+                    "status": "FAILED",
+                    "reason": "Geometry comparison failed",
+                }
+
+                metrics = report.get("metrics")
+
+                if isinstance(metrics, dict):
+                    result["metrics"] = metrics
+
+                return result
+
+            if status == "ERROR":
+                return {
+                    "status": "ERROR",
+                    "reason": "FreeCAD worker encountered an error",
+                    "error": report.get(
+                        "error",
+                        "UnknownError",
+                    ),
+                }
+
+            raise ValueError(
+                "Unknown geometry validation status"
+            )
+
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            OSError,
+        ):
             return {
                 "status": "ERROR",
                 "reason": "Invalid FreeCAD validation report",
             }
 
 
-if __name__ == "__main__":
-    import argparse
-    import json
-
-    parser = argparse.ArgumentParser()
+def main():
+    parser = argparse.ArgumentParser(
+        description=(
+            "Machina CAD De-ID FreeCAD geometry validator"
+        )
+    )
 
     parser.add_argument("original")
     parser.add_argument("cleaned")
-    parser.add_argument("--freecad-cmd")
+
+    parser.add_argument(
+        "--freecad-cmd",
+        default=None,
+        help="Path to FreeCAD command-line executable",
+    )
+
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=120,
+    )
 
     args = parser.parse_args()
 
@@ -186,6 +324,14 @@ if __name__ == "__main__":
         args.original,
         args.cleaned,
         freecad_cmd=args.freecad_cmd,
+        timeout=args.timeout,
     )
 
     print(json.dumps(result, indent=2))
+
+    if result["status"] != "MATCHED_METRICS":
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

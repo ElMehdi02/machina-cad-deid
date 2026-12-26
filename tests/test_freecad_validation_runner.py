@@ -1,3 +1,4 @@
+from pathlib import Path
 
 import json
 from types import SimpleNamespace
@@ -46,7 +47,7 @@ def test_successful_validation(
     original, cleaned = make_files(tmp_path)
 
     def fake_run(command, **kwargs):
-        report_path = command[-1]
+        report_path = Path(command[-1]).parent / "result.json"
 
         report = {
             "status": "MATCHED_METRICS",
@@ -92,7 +93,7 @@ def test_failed_geometry_comparison(
         }
 
         with open(
-            command[-1], "w", encoding="utf-8"
+            Path(command[-1]).parent / "result.json", "w", encoding="utf-8"
         ) as destination:
             json.dump(report, destination)
 

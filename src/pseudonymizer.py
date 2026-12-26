@@ -1,9 +1,51 @@
-
 import hashlib
 import hmac
 from pathlib import Path
+from contextvars import ContextVar
+from contextlib import contextmanager
 
 from src.detector import SensitiveInfoDetector
+
+
+_active_provenance = ContextVar(
+    "active_provenance",
+    default=None,
+)
+
+
+class PseudonymProvenance:
+    """Track generated identifiers without storing original values."""
+
+    def __init__(self):
+        self._records = set()
+
+    def register(self, category, replacement):
+        self._records.add((category, replacement))
+
+    def contains(self, category, replacement):
+        return (category, replacement) in self._records
+
+    def count(self):
+        return len(self._records)
+
+    def snapshot(self):
+        return frozenset(self._records)
+
+    def clear(self):
+        self._records.clear()
+
+
+@contextmanager
+def provenance_scope():
+    """Isolate provenance records for one processing operation."""
+
+    provenance = PseudonymProvenance()
+    token = _active_provenance.set(provenance)
+
+    try:
+        yield provenance
+    finally:
+        _active_provenance.reset(token)
 
 
 class Pseudonymizer:
@@ -27,30 +69,49 @@ class Pseudonymizer:
 
         return digest[:16]
 
-    def replace_identifier(self, category: str, value: str) -> str:
+    def replace_identifier(
+        self,
+        category: str,
+        value: str,
+    ) -> str:
+
         identifier = self.generate_id(category, value)
 
         if category == "EMAIL":
-            return f"email_{identifier}@redacted.invalid"
+            replacement = (
+                f"email_{identifier}@redacted.invalid"
+            )
 
-        if category == "PHONE":
-            return f"PHONE_{identifier}"
+        elif category == "PHONE":
+            replacement = f"PHONE_{identifier}"
 
-        if category == "WEBSITE":
-            return f"https://site-{identifier}.invalid"
+        elif category == "WEBSITE":
+            replacement = (
+                f"https://site-{identifier}.invalid"
+            )
 
-        if category == "PROJECT_ID":
-            return f"PROJECT_{identifier}"
+        elif category == "PROJECT_ID":
+            replacement = f"PROJECT_{identifier}"
 
-        if category == "ACCOUNT":
-            return f"ACCOUNT_{identifier}"
+        elif category == "ACCOUNT":
+            replacement = f"ACCOUNT_{identifier}"
 
-        return f"REDACTED_{identifier}"
+        else:
+            replacement = f"REDACTED_{identifier}"
+
+        provenance = _active_provenance.get()
+
+        if provenance is not None:
+            provenance.register(
+                category,
+                replacement,
+            )
+
+        return replacement
 
     def anonymize_text(self, text: str) -> str:
         detections = self.detector.detect(text)
 
-        # Process backwards so text positions stay valid.
         for item in reversed(detections):
             replacement = self.replace_identifier(
                 item.type,
@@ -68,14 +129,20 @@ class Pseudonymizer:
 
 def main():
     project_root = Path(__file__).resolve().parent.parent
-    key_path = project_root / "data" / "private" / "key.txt"
+
+    key_path = (
+        project_root / "data" / "private" / "key.txt"
+    )
 
     if not key_path.is_file():
         raise SystemExit(
-            "Missing private key. Create data/private/key.txt first."
+            "Missing private key."
         )
 
-    secret_key = key_path.read_text(encoding="utf-8").strip()
+    secret_key = key_path.read_text(
+        encoding="utf-8"
+    ).strip()
+
     anonymizer = Pseudonymizer(secret_key)
 
     sample = """
@@ -86,11 +153,16 @@ def main():
     Dimension: 120 mm
     """
 
-    print("ORIGINAL:")
-    print(sample)
+    with provenance_scope() as provenance:
+        result = anonymizer.anonymize_text(sample)
 
-    print("\nDE-IDENTIFIED:")
-    print(anonymizer.anonymize_text(sample))
+        print("DE-IDENTIFIED:")
+        print(result)
+
+        print(
+            "Unique generated pseudonyms:",
+            provenance.count(),
+        )
 
 
 if __name__ == "__main__":

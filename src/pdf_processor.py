@@ -1,11 +1,20 @@
 
 from pathlib import Path
+
 import fitz
 
 from src.pseudonymizer import Pseudonymizer
 
 
 class PDFProcessor:
+    """
+    PDF text de-identification processor.
+
+    Redacts detected text identifiers, removes
+    annotations and common metadata, and rejects
+    unsupported embedded files and form fields.
+    """
+
     def __init__(self, secret_key: str):
         self.anonymizer = Pseudonymizer(secret_key)
 
@@ -17,29 +26,51 @@ class PDFProcessor:
             raise FileNotFoundError(input_path)
 
         if input_path.resolve() == output_path.resolve():
-            raise ValueError("Output must differ from input.")
-
-        output_path.parent.mkdir(
-            parents=True, exist_ok=True
-        )
+            raise ValueError(
+                "Output must differ from input."
+            )
 
         total_replacements = 0
 
         with fitz.open(input_path) as doc:
             if doc.needs_pass:
-                raise ValueError("Encrypted PDF is unsupported.")
+                raise ValueError(
+                    "Encrypted PDF is unsupported."
+                )
 
-            # Embedded files need separate processing.
             if doc.embfile_count() > 0:
                 raise ValueError(
                     "PDF contains embedded files. "
                     "Additional processing is required."
                 )
 
+            # Reject interactive forms rather than
+            # publishing unexamined field values.
             for page in doc:
+                if page.first_widget is not None:
+                    raise ValueError(
+                        "PDF form fields require "
+                        "additional processing."
+                    )
+
+            for page in doc:
+                # Remove existing annotations.
+                # Annotation content may contain
+                # names, emails, comments, and dates.
+                annotations = list(
+                    page.annots() or []
+                )
+
+                for annotation in annotations:
+                    page.delete_annot(annotation)
+
+                # Process ordinary page text.
                 text = page.get_text("text")
-                detections = self.anonymizer.detector.detect(
-                    text
+
+                detections = (
+                    self.anonymizer.detector.detect(
+                        text
+                    )
                 )
 
                 replacements = []
@@ -51,7 +82,10 @@ class PDFProcessor:
                     )
 
                     for rect in rectangles:
-                        key = tuple(round(x, 2) for x in rect)
+                        key = tuple(
+                            round(value, 2)
+                            for value in rect
+                        )
 
                         if key in seen_rects:
                             continue
@@ -66,7 +100,8 @@ class PDFProcessor:
                         )
 
                         page.add_redact_annot(
-                            rect, fill=(1, 1, 1)
+                            rect,
+                            fill=(1, 1, 1),
                         )
 
                         replacements.append(
@@ -74,12 +109,12 @@ class PDFProcessor:
                         )
 
                 if replacements:
-                    # Remove the underlying PDF content.
+                    # Apply redactions to remove
+                    # underlying matching content.
                     page.apply_redactions()
 
+                    # Insert pseudonymous labels.
                     for rect, replacement in replacements:
-                        # Prototype: insert replacement nearby.
-                        # Long identifiers may need a larger area.
                         page.insert_text(
                             rect.bl,
                             replacement,
@@ -91,11 +126,16 @@ class PDFProcessor:
                         replacements
                     )
 
-            # Clear common document metadata.
+            # Clear common PDF metadata.
             doc.set_metadata({})
 
             # Remove document-level XML metadata.
             doc.del_xml_metadata()
+
+            output_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
 
             doc.save(
                 output_path,
@@ -104,21 +144,49 @@ class PDFProcessor:
                 clean=True,
             )
 
-        # Verify that detected original values are gone
-        # from ordinary extractable page text.
+        # Verify the saved PDF.
         with fitz.open(output_path) as cleaned:
             cleaned_text = "\n".join(
                 page.get_text("text")
                 for page in cleaned
             )
 
-        for detection in self.anonymizer.detector.detect(
-            self._extract_text(input_path)
-        ):
+            if cleaned.embfile_count() > 0:
+                raise RuntimeError(
+                    "Embedded files remain in output."
+                )
+
+            if cleaned.get_xml_metadata():
+                raise RuntimeError(
+                    "XML metadata remains in output."
+                )
+
+            for page in cleaned:
+                if page.first_widget is not None:
+                    raise RuntimeError(
+                        "Form fields remain in output."
+                    )
+
+                if page.first_annot is not None:
+                    raise RuntimeError(
+                        "Annotations remain in output."
+                    )
+
+        original_text = self._extract_text(
+            input_path
+        )
+
+        detections = (
+            self.anonymizer.detector.detect(
+                original_text
+            )
+        )
+
+        for detection in detections:
             if detection.value in cleaned_text:
                 raise RuntimeError(
-                    "Detected original identifier remains "
-                    "in output: "
+                    "Detected original identifier "
+                    "remains in PDF output: "
                     + detection.type
                 )
 
@@ -136,13 +204,21 @@ class PDFProcessor:
 def main():
     root = Path(__file__).resolve().parent.parent
 
-    input_path = root / "data/input/sample.pdf"
-    output_path = root / "data/output/sample_clean.pdf"
-    key_path = root / "data/private/key.txt"
+    input_path = (
+        root / "data/input/sample.pdf"
+    )
 
-    if not input_path.exists():
+    output_path = (
+        root / "data/output/sample_clean.pdf"
+    )
+
+    key_path = (
+        root / "data/private/key.txt"
+    )
+
+    if not input_path.is_file():
         raise SystemExit(
-            "Missing sample PDF: data/input/sample.pdf"
+            "Missing sample PDF."
         )
 
     secret_key = key_path.read_text(
@@ -150,13 +226,15 @@ def main():
     ).strip()
 
     processor = PDFProcessor(secret_key)
+
     count = processor.process(
-        input_path, output_path
+        input_path,
+        output_path,
     )
 
     print("PDF processing completed.")
-    print(f"Replacements: {count}")
-    print(f"Output: {output_path}")
+    print("Replacements:", count)
+    print("Output:", output_path)
 
 
 if __name__ == "__main__":

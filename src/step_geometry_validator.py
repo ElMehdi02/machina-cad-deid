@@ -4,7 +4,21 @@ import sys
 from pathlib import Path
 
 
+class NoGeometryError(ValueError):
+    """The STEP file has no importable solid geometry."""
+
+
+class GeometryMismatchError(ValueError):
+    """The cleaned geometry differs from the original."""
+
+
 def inspect_geometry(path):
+    """
+    Inspect solid geometry inside a STEP file.
+
+    This function must run inside FreeCAD's Python
+    environment.
+    """
     import FreeCAD
     import Part
 
@@ -16,7 +30,16 @@ def inspect_geometry(path):
     document = FreeCAD.newDocument("GeometryValidation")
 
     try:
-        Part.insert(str(path), document.Name)
+        try:
+            Part.insert(str(path), document.Name)
+        except OSError as error:
+            if "no shapes found in file" in str(error).lower():
+                raise NoGeometryError(
+                    "STEP file has no importable shapes."
+                ) from error
+
+            raise
+
         document.recompute()
 
         shapes = [
@@ -33,14 +56,19 @@ def inspect_geometry(path):
         ]
 
         if not solids:
-            raise ValueError("No solid geometry found.")
+            raise NoGeometryError(
+                "STEP file has no importable solid geometry."
+            )
 
         compound = Part.makeCompound(solids)
         bbox = compound.BoundBox
 
         return {
             "solid_count": len(solids),
-            "valid": all(s.isValid() for s in solids),
+            "valid": all(
+                solid.isValid()
+                for solid in solids
+            ),
             "volume": compound.Volume,
             "surface_area": compound.Area,
             "bounding_box": {
@@ -49,33 +77,77 @@ def inspect_geometry(path):
                 "z": bbox.ZLength,
             },
         }
+
     finally:
         FreeCAD.closeDocument(document.Name)
 
 
 def compare_geometry(original, cleaned):
-    before = inspect_geometry(original)
-    after = inspect_geometry(cleaned)
+    """
+    Compare geometry measurements.
 
-    if not before["valid"] or not after["valid"]:
-        raise ValueError("Invalid solid geometry.")
+    NoGeometryError:
+        Original STEP file has no usable solids.
+
+    GeometryMismatchError:
+        Cleaned STEP file lost its geometry, or
+        geometric measurements no longer match.
+    """
+
+    # Inspect the original STEP first.
+    # NoGeometryError here means the original
+    # cannot be geometrically verified.
+    before = inspect_geometry(original)
+
+    # A cleaned file with missing geometry must
+    # never be reported as NO_GEOMETRY.
+    try:
+        after = inspect_geometry(cleaned)
+    except NoGeometryError as error:
+        raise GeometryMismatchError(
+            "Cleaned STEP file lost its solid geometry."
+        ) from error
+    
+    
+    
+    if not before["valid"]:
+        raise GeometryMismatchError(
+        "Invalid solid geometry in original STEP file."
+    )
+
+    if not after["valid"]:
+        raise GeometryMismatchError(
+        "Invalid solid geometry in cleaned STEP file."
+    )
+
+    
+   
 
     if before["solid_count"] != after["solid_count"]:
-        raise ValueError("Solid count changed.")
+        raise GeometryMismatchError(
+            "Solid count changed."
+        )
 
     for key in ("volume", "surface_area"):
         a = before[key]
         b = after[key]
 
-        if abs(a - b) > max(1e-6, abs(a) * 1e-9):
-            raise ValueError(f"{key} changed.")
+        tolerance = max(
+            1e-6,
+            abs(a) * 1e-9,
+        )
+
+        if abs(a - b) > tolerance:
+            raise GeometryMismatchError(
+                f"{key} changed."
+            )
 
     for axis in ("x", "y", "z"):
         a = before["bounding_box"][axis]
         b = after["bounding_box"][axis]
 
         if abs(a - b) > 1e-6:
-            raise ValueError(
+            raise GeometryMismatchError(
                 f"Bounding box changed on axis {axis}."
             )
 

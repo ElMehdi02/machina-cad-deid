@@ -1,5 +1,11 @@
 
+import shutil
+
+import fitz
 import pytest
+
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from src.privacy_auditor import PrivacyAuditor
 
@@ -28,6 +34,7 @@ def test_detects_project_identifier():
     )
 
     assert report["finding_count"] == 1
+
     assert (
         report["findings"][0]["category"]
         == "PROJECT_ID"
@@ -68,6 +75,7 @@ def test_no_sensitive_values_in_report():
 
 def test_file_audit(tmp_path):
     source = tmp_path / "sample.step"
+
     source.write_text(
         "ISO-10303-21;\n"
         "Engineer: john@example.com\n",
@@ -76,13 +84,501 @@ def test_file_audit(tmp_path):
 
     report = PrivacyAuditor().audit_file(source)
 
-    assert report["filename"] == "sample.step"
+    assert report["filename"] == "REDACTED"
+    assert report["extension"] == ".step"
     assert report["finding_count"] == 1
 
 
 def test_unsupported_file_rejected(tmp_path):
     source = tmp_path / "model.bin"
+
     source.write_bytes(b"binary data")
 
     with pytest.raises(ValueError):
         PrivacyAuditor().audit_file(source)
+
+
+def test_detects_account_number():
+    report = PrivacyAuditor().audit_text(
+        "Account: 12345678"
+    )
+
+    assert any(
+        item["category"] == "ACCOUNT"
+        for item in report["findings"]
+    )
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+
+def test_detects_website():
+    report = PrivacyAuditor().audit_text(
+        "Website: https://private-company.example"
+    )
+
+    assert any(
+        item["category"] == "WEBSITE"
+        for item in report["findings"]
+    )
+
+
+def test_confidential_filename_not_exposed(tmp_path):
+    source = (
+        tmp_path / "confidential_customer.step"
+    )
+
+    source.write_text(
+        "Material: Aluminum 6061",
+        encoding="utf-8",
+    )
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert source.name not in str(report)
+    assert "confidential_customer" not in str(report)
+
+
+def test_utf16_text_audit(tmp_path):
+    source = tmp_path / "document.txt"
+
+    source.write_text(
+        "Engineer: john@example.com",
+        encoding="utf-16",
+    )
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["finding_count"] == 1
+    assert report["status"] == "REVIEW_REQUIRED"
+
+
+def test_generated_pseudonyms_not_auto_trusted():
+    report = PrivacyAuditor().audit_text(
+        "email_0123456789abcdef@redacted.invalid"
+    )
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert report["finding_count"] >= 1
+
+
+def test_pdf_content_audit(tmp_path):
+    source = tmp_path / "document.pdf"
+
+    with fitz.open() as document:
+        page = document.new_page()
+
+        page.insert_text(
+            (72, 72),
+            "Engineer: john@example.com",
+        )
+
+        document.save(source)
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert any(
+        item["category"] == "EMAIL"
+        for item in report["findings"]
+    )
+
+    assert "john@example.com" not in str(report)
+
+
+@pytest.mark.skipif(
+    shutil.which("tesseract") is None,
+    reason="Tesseract OCR is not installed",
+)
+def test_image_metadata_audit(tmp_path):
+    source = tmp_path / "document.png"
+
+    image = Image.new(
+        "RGB",
+        (600, 400),
+        "white",
+    )
+
+    metadata = PngInfo()
+
+    metadata.add_text(
+        "Author",
+        "Confidential Engineer",
+    )
+
+    image.save(
+        source,
+        pnginfo=metadata,
+    )
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert any(
+        item["category"] == "IMAGE_TEXT_METADATA"
+        for item in report["findings"]
+    )
+
+    assert "Confidential Engineer" not in str(report)
+
+
+def test_dxf_numeric_properties_not_flagged(tmp_path):
+    source = tmp_path / "drawing.dxf"
+
+    source.write_text(
+        "0\nSECTION\n"
+        "2\nENTITIES\n"
+        "91\n-1234567890\n"
+        "93\n-1234567890\n"
+        "94\n-1234567890\n"
+        "0\nENDSEC\n"
+        "0\nEOF\n",
+        encoding="utf-8",
+    )
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["finding_count"] == 0
+
+
+def test_dxf_real_phone_still_detected(tmp_path):
+    source = tmp_path / "drawing.dxf"
+
+    source.write_text(
+        "0\nSECTION\n"
+        "2\nENTITIES\n"
+        "0\nTEXT\n"
+        "1\nPhone: 412-555-0198\n"
+        "0\nENDSEC\n"
+        "0\nEOF\n",
+        encoding="utf-8",
+    )
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["finding_count"] == 1
+    assert report["findings"][0]["category"] == "PHONE"
+
+
+def test_dxf_numeric_text_still_detected(tmp_path):
+    source = tmp_path / "drawing.dxf"
+
+    source.write_text(
+        "0\nSECTION\n"
+        "2\nENTITIES\n"
+        "0\nTEXT\n"
+        "1\n4125550198\n"
+        "0\nENDSEC\n"
+        "0\nEOF\n",
+        encoding="utf-8",
+    )
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["finding_count"] == 1
+    assert report["status"] == "REVIEW_REQUIRED"
+
+def test_zip_audit_clean_content(tmp_path):
+    from zipfile import ZipFile, ZipInfo
+
+    source = tmp_path / "clean.zip"
+
+    info = ZipInfo(
+        "FILE_0123456789abcdef01234567.dxf",
+        date_time=(1980, 1, 1, 0, 0, 0),
+    )
+
+    content = (
+        "0\nSECTION\n"
+        "2\nENTITIES\n"
+        "0\nTEXT\n"
+        "1\nMaterial: Aluminum 6061\n"
+        "0\nENDSEC\n"
+        "0\nEOF\n"
+    )
+
+    with ZipFile(source, "w") as archive:
+        archive.writestr(info, content)
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["finding_count"] == 0
+    assert report["status"] == "NO_PATTERN_MATCHES"
+
+
+def test_zip_audit_detects_sensitive_content(tmp_path):
+    from zipfile import ZipFile, ZipInfo
+
+    source = tmp_path / "sensitive.zip"
+
+    info = ZipInfo(
+        "FILE_0123456789abcdef01234567.dxf"
+    )
+
+    content = (
+        "0\nSECTION\n"
+        "2\nENTITIES\n"
+        "0\nTEXT\n"
+        "1\nEmail: john@example.com\n"
+        "0\nENDSEC\n"
+        "0\nEOF\n"
+    )
+
+    with ZipFile(source, "w") as archive:
+        archive.writestr(info, content)
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert any(
+        item["category"] == "EMAIL"
+        for item in report["findings"]
+    )
+
+    assert "john@example.com" not in str(report)
+
+
+def test_zip_audit_detects_metadata(tmp_path):
+    from zipfile import ZipFile, ZipInfo
+
+    source = tmp_path / "metadata.zip"
+
+    info = ZipInfo(
+        "confidential_drawing.dxf",
+        date_time=(2026, 1, 1, 0, 0, 0),
+    )
+
+    info.comment = b"Private engineering project"
+
+    content = "0\nEOF\n"
+
+    with ZipFile(source, "w") as archive:
+        archive.comment = b"Confidential archive"
+        archive.writestr(info, content)
+
+    report = PrivacyAuditor().audit_file(source)
+
+    categories = {
+        item["category"]
+        for item in report["findings"]
+    }
+
+    assert "ZIP_FILENAME_REVIEW" in categories
+    assert "ZIP_MEMBER_COMMENT" in categories
+    assert "ZIP_ARCHIVE_COMMENT" in categories
+    assert "ZIP_TIMESTAMP" in categories
+
+    assert "confidential_drawing" not in str(report)
+
+
+def test_zip_audit_rejects_unsafe_path(tmp_path):
+    from zipfile import ZipFile
+    import pytest
+
+    source = tmp_path / "unsafe.zip"
+
+    with ZipFile(source, "w") as archive:
+        archive.writestr(
+            "../private.dxf",
+            "0\nEOF\n",
+        )
+
+    with pytest.raises(
+        ValueError,
+        match="Unsafe ZIP entry",
+    ):
+        PrivacyAuditor().audit_file(source)
+
+
+def test_zip_audit_rejects_nested_archive(tmp_path):
+    from zipfile import ZipFile
+    import pytest
+
+    source = tmp_path / "nested.zip"
+
+    with ZipFile(source, "w") as archive:
+        archive.writestr(
+            "nested.zip",
+            b"nested archive",
+        )
+
+    with pytest.raises(
+        ValueError,
+        match="Unsupported ZIP member",
+    ):
+        PrivacyAuditor().audit_file(source)
+        
+def test_audit_registered_pseudonym():
+    from src.pseudonymizer import (
+        Pseudonymizer,
+        provenance_scope,
+    )
+
+    anonymizer = Pseudonymizer("test-key")
+
+    with provenance_scope() as provenance:
+        replacement = anonymizer.replace_identifier(
+            "EMAIL",
+            "john@example.com",
+        )
+
+        auditor = PrivacyAuditor(
+            provenance=provenance
+        )
+
+        report = auditor.audit_text(replacement)
+
+        assert report["finding_count"] == 1
+
+        assert (
+            report["findings"][0]["classification"]
+            == "REGISTERED_PSEUDONYM"
+        )
+
+        assert report["status"] == "REVIEW_REQUIRED"
+
+
+def test_audit_unregistered_pseudonym():
+    from src.pseudonymizer import provenance_scope
+
+    with provenance_scope() as provenance:
+        auditor = PrivacyAuditor(
+            provenance=provenance
+        )
+
+        report = auditor.audit_text(
+            "email_0123456789abcdef@redacted.invalid"
+        )
+
+        assert report["status"] == "REVIEW_REQUIRED"
+
+        assert (
+            report["findings"][0]["classification"]
+            == "UNVERIFIED"
+        )
+
+
+def test_audit_original_identifier_still_flagged():
+    from src.pseudonymizer import (
+        Pseudonymizer,
+        provenance_scope,
+    )
+
+    anonymizer = Pseudonymizer("test-key")
+
+    with provenance_scope() as provenance:
+        anonymizer.replace_identifier(
+            "EMAIL",
+            "john@example.com",
+        )
+
+        auditor = PrivacyAuditor(
+            provenance=provenance
+        )
+
+        report = auditor.audit_text(
+            "john@example.com"
+        )
+
+        assert report["status"] == "REVIEW_REQUIRED"
+
+        assert (
+            report["findings"][0]["classification"]
+            == "UNVERIFIED"
+        )
+
+
+def test_audit_without_provenance():
+    report = PrivacyAuditor().audit_text(
+        "email_0123456789abcdef@redacted.invalid"
+    )
+
+    assert report["status"] == "REVIEW_REQUIRED"
+
+    assert (
+        report["findings"][0]["classification"]
+        == "UNVERIFIED"
+    )
+    
+def test_zip_preserves_registered_provenance(tmp_path):
+    from zipfile import ZipFile, ZipInfo
+    from src.pseudonymizer import (
+        Pseudonymizer,
+        provenance_scope,
+    )
+
+    source = tmp_path / "registered.zip"
+
+    info = ZipInfo(
+        "FILE_0123456789abcdef01234567.dxf"
+    )
+
+    with provenance_scope() as provenance:
+        replacement = Pseudonymizer(
+            "test-key"
+        ).replace_identifier(
+            "EMAIL",
+            "john@example.com",
+        )
+
+        content = (
+            "0\nSECTION\n"
+            "2\nENTITIES\n"
+            "0\nTEXT\n"
+            f"1\n{replacement}\n"
+            "0\nENDSEC\n"
+            "0\nEOF\n"
+        )
+
+        with ZipFile(source, "w") as archive:
+            archive.writestr(info, content)
+
+        report = PrivacyAuditor(
+            provenance=provenance
+        ).audit_file(source)
+
+        assert any(
+            item["category"] == "EMAIL"
+            and item["classification"]
+            == "REGISTERED_PSEUDONYM"
+            and item["member_index"] == 0
+            for item in report["findings"]
+        )
+
+        assert report["status"] == "REVIEW_REQUIRED"
+
+
+def test_zip_preserves_unverified_classification(tmp_path):
+    from zipfile import ZipFile, ZipInfo
+
+    source = tmp_path / "unverified.zip"
+
+    info = ZipInfo(
+        "FILE_0123456789abcdef01234567.dxf"
+    )
+
+    content = (
+        "0\nSECTION\n"
+        "2\nENTITIES\n"
+        "0\nTEXT\n"
+        "1\njohn@example.com\n"
+        "0\nENDSEC\n"
+        "0\nEOF\n"
+    )
+
+    with ZipFile(source, "w") as archive:
+        archive.writestr(info, content)
+
+    report = PrivacyAuditor().audit_file(source)
+
+    assert any(
+        item["category"] == "EMAIL"
+        and item["classification"] == "UNVERIFIED"
+        for item in report["findings"]
+    )
+
+    assert report["status"] == "REVIEW_REQUIRED"
+    assert "john@example.com" not in str(report)
