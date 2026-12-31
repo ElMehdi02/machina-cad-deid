@@ -1,0 +1,8 @@
+dataset,dataset_version,detector_version,cases,expected_identifiers,exact_cases,exact_case_accuracy_percent,true_positives,false_positives,false_negatives,precision_percent,recall_percent,f1_percent
+Development A,synthetic-v1,1.0,98,60,89,90.81630000000001,54,5,6,91.5254,90.0,90.7563
+Development A,synthetic-v1,2.0,98,60,98,100.0,60,0,0,100.0,100.0,100.0
+Development A,synthetic-v1,3.0,98,60,97,98.9796,59,1,1,98.33330000000001,98.33330000000001,98.33330000000001
+Development A,synthetic-v1,3.1,98,60,98,100.0,60,0,0,100.0,100.0,100.0
+Development B,independent-synthetic-v1,2.0,111,81,98,88.28829999999999,73,7,8,91.25,90.1235,90.6832
+Development B,independent-synthetic-v1,3.0,111,81,107,96.3964,77,4,4,95.0617,95.0617,95.0617
+Development B,independent-synthetic-v1,3.1,111,81,111,100.0,81,0,0,100.0,100.0,100.0

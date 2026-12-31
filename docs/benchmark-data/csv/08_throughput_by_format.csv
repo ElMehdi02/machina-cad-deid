@@ -1,0 +1,5 @@
+workload,file_count,repetitions,median_seconds,minimum_seconds,maximum_seconds,stddev_seconds,median_files_per_second,maximum_sampled_rss_mib,success_rate_percent,passed_repetitions
+pdf,10,3,0.087318,0.087158,0.091823,0.002648,114.52365,135.53125,100.0,3
+dxf,10,3,0.123255,0.115582,0.126783,0.005727,81.132309,135.59375,100.0,3
+png,10,3,5.390662,5.383867,5.400573,0.008401,1.85506,211.0625,100.0,3
+zip,10,3,5.661444,5.653921,5.678062,0.012353,1.766334,211.546875,100.0,3

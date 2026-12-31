@@ -1,0 +1,6 @@
+metric,successful_checks,total_checks,rate_percent
+Observed identifiers removed,30,30,100.0
+Engineering text preserved,30,30,100.0
+Planted metadata checks passed,7,7,100.0
+Text pseudonym consistency,20,20,100.0
+Original files unchanged,4,4,100.0

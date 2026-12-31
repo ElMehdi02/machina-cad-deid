@@ -1,0 +1,69 @@
+scope,metric,value,unit
+Frozen synthetic holdout,true_positives,439,count
+Frozen synthetic holdout,false_positives,2,count
+Frozen synthetic holdout,false_negatives,11,count
+Frozen synthetic holdout,precision_percent,99.54648499999999,%
+Frozen synthetic holdout,recall_percent,97.555556,%
+Frozen synthetic holdout,f1_percent,98.540965,%
+Frozen synthetic holdout,total_cases,500,count
+Frozen synthetic holdout,expected_identifiers,450,count
+Frozen synthetic holdout,exact_cases,489,count
+Frozen synthetic holdout,exact_case_accuracy,97.8,%
+Holdout engineering negatives,negative_cases,150,count
+Holdout engineering negatives,preserved_cases,150,count
+Holdout engineering negatives,preservation_rate_percent,100.0,%
+Privacy,top_level_input_files,4,count
+Privacy,evaluated_document_occurrences,6,count
+Privacy,Observed identifiers removed,100.0,%
+Privacy,Observed identifiers removed - passed,30,count
+Privacy,Observed identifiers removed - evaluated,30,count
+Privacy,Engineering text preserved,100.0,%
+Privacy,Engineering text preserved - passed,30,count
+Privacy,Engineering text preserved - evaluated,30,count
+Privacy,Planted metadata checks passed,100.0,%
+Privacy,Planted metadata checks passed - passed,7,count
+Privacy,Planted metadata checks passed - evaluated,7,count
+Privacy,Text pseudonym consistency,100.0,%
+Privacy,Text pseudonym consistency - passed,20,count
+Privacy,Text pseudonym consistency - evaluated,20,count
+Privacy,Original files unchanged,100.0,%
+Privacy,Original files unchanged - passed,4,count
+Privacy,Original files unchanged - evaluated,4,count
+Geometry,Models passing benchmark,100.0,%
+Geometry,Models passing benchmark - passed,6,count
+Geometry,Models passing benchmark - evaluated,6,count
+Geometry,Geometry metric matches,100.0,%
+Geometry,Geometry metric matches - passed,6,count
+Geometry,Geometry metric matches - evaluated,6,count
+Geometry,Topology count / validity checks,100.0,%
+Geometry,Topology count / validity checks - passed,6,count
+Geometry,Topology count / validity checks - evaluated,6,count
+Geometry,Original models unchanged,100.0,%
+Geometry,Original models unchanged - passed,6,count
+Geometry,Original models unchanged - evaluated,6,count
+Geometry,Negative controls rejected,100.0,%
+Geometry,Negative controls rejected - passed,2,count
+Geometry,Negative controls rejected - evaluated,2,count
+Geometry,maximum_volume_error_mm3,0.0,mm³
+Geometry,maximum_surface_area_error_mm2,0.0,mm²
+Geometry,maximum_bounding_box_error_mm,0.0,mm
+General scalability,total_experiments,30,count
+General scalability,passed_experiments,30,count
+General scalability,failed_experiments,0,count
+General scalability,total_input_files,2853,count
+General scalability,successful_files,2853,count
+General scalability,unchanged_source_files,2853,count
+General scalability,success_rate_percent,100.0,%
+General scalability,source_integrity_percent,100.0,%
+General scalability,total_processing_seconds,792.065455,seconds
+STEP scalability,total_experiments,15,count
+STEP scalability,passed_experiments,15,count
+STEP scalability,failed_experiments,0,count
+STEP scalability,total_input_files,327,count
+STEP scalability,successful_files,327,count
+STEP scalability,unchanged_source_files,327,count
+STEP scalability,success_rate_percent,100.0,%
+STEP scalability,source_integrity_percent,100.0,%
+STEP scalability,total_processing_seconds,43.782387,seconds
+STEP scalability,matched_geometry_files,327,count
+STEP scalability,geometry_match_percent,100.0,%

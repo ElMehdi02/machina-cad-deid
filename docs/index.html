@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Reproducible synthetic evaluation of Machina CAD De-ID's detection, privacy checks, geometry preservation and processing performance.">
+  <meta name="color-scheme" content="light">
+  <title>Machina CAD De-ID | Benchmark Explorer</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script defer src="assets/plotly.min.js"></script>
+  <script defer src="assets/benchmark-data.js"></script>
+  <script defer src="assets/dashboard.js"></script>
+</head>
+<body>
+  <a class="skip" href="#overview">Skip to content</a>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#overview">
+      <span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span><strong>MACHINA</strong><small>CAD DE-ID</small></span>
+    </a>
+    <div class="nav-caption">Benchmark explorer</div>
+    <nav id="nav" aria-label="Dashboard sections">
+      <a class="active" href="#overview"><span class="nav-icon" aria-hidden="true">◫</span>Overview</a>
+      <a href="#detection"><span class="nav-icon" aria-hidden="true">⌁</span>Detection</a>
+      <a href="#privacy"><span class="nav-icon" aria-hidden="true">◇</span>Privacy checks</a>
+      <a href="#geometry"><span class="nav-icon" aria-hidden="true">⬡</span>Geometry</a>
+      <a href="#performance"><span class="nav-icon" aria-hidden="true">▥</span>Performance</a>
+      <a href="#step"><span class="nav-icon" aria-hidden="true">↗</span>STEP scalability</a>
+      <a href="#methodology"><span class="nav-icon" aria-hidden="true">≡</span>Methodology</a>
+      <a href="#downloads"><span class="nav-icon" aria-hidden="true">↓</span>Downloads</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="source-label"><span class="dot"></span> Synthetic evaluation</div>
+      <p>Prototype. Manual release review remains required.</p>
+      <a href="https://github.com/ElMehdi02/machina-cad-deid" target="_blank" rel="noopener noreferrer">GitHub repository <span aria-hidden="true">↗</span></a>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <button id="menu" class="menu-button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">☰</button>
+      <span class="breadcrumbs">Machina CAD De-ID <span>/</span> Benchmark results</span>
+      <span class="version" id="version">Detector evaluation</span>
+      <a class="repo-button" href="https://github.com/ElMehdi02/machina-cad-deid" target="_blank" rel="noopener noreferrer">View source <span aria-hidden="true">↗</span></a>
+    </header>
+    <div id="error" role="alert" hidden></div>
+    <div class="content">
+      <section id="overview" class="section overview">
+        <div class="hero">
+          <div>
+            <p class="eyebrow">MACHINA CAD DE-ID</p>
+            <h1>Benchmark explorer</h1>
+            <p class="hero-sub">Evaluating sensitive identifier detection, engineering data preservation and scalability across synthetic CAD and document workloads.</p>
+            <div class="hero-actions">
+              <a class="button primary" href="#detection">Explore results <span aria-hidden="true">↓</span></a>
+              <a class="button secondary" href="#downloads">Download data</a>
+            </div>
+          </div>
+          <div class="hero-summary">
+            <div class="hero-summary-label">Frozen holdout</div>
+            <div class="hero-score" id="hero-f1">—</div>
+            <div class="hero-score-label">Exact-span F1 score</div>
+            <div class="hero-mini"><span id="hero-cases">—</span> synthetic cases <span class="small-separator">·</span> <span id="hero-identifiers">—</span> identifiers</div>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="overview-kpis" aria-label="Headline benchmark metrics"></div>
+        <div class="notice"><span class="notice-icon" aria-hidden="true">i</span><div><strong>Evidence, not release approval.</strong> These are controlled synthetic experiments. Matching patterns and geometry metrics do not establish complete de-identification. Manual review is still required.</div></div>
+
+        <div class="section-row">
+          <div><h2>Evaluation at a glance</h2><p>Final holdout accuracy and the trade-off between correct detections and missed identifiers.</p></div>
+          <a class="text-link" href="#detection">Detection details →</a>
+        </div>
+        <div class="chart-grid overview-grid">
+          <article class="chart-card">
+            <div class="chart-header"><div><h3>Holdout precision, recall &amp; F1</h3><p id="holdout-scope">Frozen synthetic holdout</p></div><a class="chart-link" href="benchmark-data/csv/02_holdout_overall.csv" download>CSV ↓</a></div>
+            <div id="holdout-overall" class="plot" aria-label="Holdout precision, recall and F1 score chart"></div>
+            <p class="chart-note">Exact category and span matching; the evaluation was not used to tune the detector.</p>
+          </article>
+          <article class="chart-card evidence-card">
+            <div class="chart-header"><div><h3>Holdout error breakdown</h3><p>Identifier-level matches</p></div></div>
+            <div id="error-kpis" class="error-kpis"></div>
+            <div id="error-distribution" class="error-distribution"></div>
+            <div class="evidence-conclusion"><span class="dot amber"></span><div><strong id="phone-headline">Phone-number detection</strong><p id="phone-note"></p></div></div>
+            <p class="chart-note">False positives and false negatives can arise from a single wrong-span detection.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="detection" class="section">
+        <div class="section-row"><div><h2>Detection accuracy</h2><p>Compare detector versions on the development datasets, then inspect the frozen evaluation separately.</p></div></div>
+        <div id="detection-kpis" class="kpi-grid compact"></div>
+        <div class="chart-grid">
+          <article class="chart-card wide">
+            <div class="chart-header"><div><h3>Detector development across versions</h3><p>Development A and B · both used for tuning</p></div><div class="chart-actions"><label class="sr-only" for="dev-metric">Metric</label><select id="dev-metric"><option value="f1_percent">F1 score</option><option value="precision_percent">Precision</option><option value="recall_percent">Recall</option><option value="exact_case_accuracy_percent">Case accuracy</option></select><a class="chart-link" href="benchmark-data/csv/01_detector_improvement.csv" download>CSV ↓</a></div></div>
+            <div id="detector-development" class="plot tall" aria-label="Development detector metrics across versions"></div>
+            <p class="chart-note">Missing development B data for version 1.0 is intentionally not imputed. These results are not independent holdout scores.</p>
+          </article>
+          <article class="chart-card wide">
+            <div class="chart-header"><div><h3>Holdout performance by identifier</h3><p>Precision, recall and F1 across the five supported categories</p></div><a class="chart-link" href="benchmark-data/csv/03_holdout_by_category.csv" download>CSV ↓</a></div>
+            <div id="holdout-category" class="plot tall" aria-label="Holdout detection metrics by category"></div>
+            <div class="table-wrap"><table id="category-table"><caption class="sr-only">Holdout category detection counts and metrics</caption></table></div>
+          </article>
+          <article class="chart-card wide">
+            <div class="chart-header"><div><h3>Detection errors by evaluation</h3><p>Raw false-positive and false-negative counts</p></div><a class="chart-link" href="benchmark-data/csv/04_detection_errors.csv" download>CSV ↓</a></div>
+            <div id="detection-errors" class="plot tall"></div>
+            <p class="chart-note">Compare counts within a dataset over versions; counts across datasets have different denominators.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="privacy" class="section">
+        <div class="section-row"><div><h2>Privacy effectiveness</h2><p>Observed planted identifiers and metadata checks on PDF, DXF, PNG and ZIP samples.</p></div></div>
+        <div id="privacy-kpis" class="kpi-grid compact"></div>
+        <article class="chart-card">
+          <div class="chart-header"><div><h3>Controlled privacy and integrity checks</h3><p>Exact numerator / denominator shown for each metric</p></div><a class="chart-link" href="benchmark-data/csv/05_privacy_effectiveness.csv" download>CSV ↓</a></div>
+          <div class="plot horizontal" id="privacy-checks"></div><div class="table-wrap"><table id="privacy-table"><caption class="sr-only">Privacy checks and denominators</caption></table></div>
+          <p class="chart-note">ZIP archives repeat standalone documents. OCR may miss text; metadata checks cover planted markers, not every metadata field.</p>
+        </article>
+      </section>
+
+      <section id="geometry" class="section">
+        <div class="section-row"><div><h2>CAD geometry preservation</h2><p>FreeCAD metric and topology-count comparisons on controlled STEP models.</p></div></div>
+        <div id="geometry-kpis" class="kpi-grid compact"></div>
+        <article class="chart-card">
+          <div class="chart-header"><div><h3>Geometry validation and negative controls</h3><p>Original and cleaned synthetic models, plus deliberately altered controls</p></div><a class="chart-link" href="benchmark-data/csv/06_geometry_preservation.csv" download>CSV ↓</a></div>
+          <div id="geometry-checks" class="plot horizontal"></div><div class="table-wrap"><table id="geometry-table"><caption class="sr-only">Geometry checks and denominators</caption></table></div>
+          <p class="chart-note">Metric and topology-count matches do not prove geometric identity or identical connectivity.</p>
+        </article>
+      </section>
+
+      <section id="performance" class="section">
+        <div class="section-row"><div><h2>General processing performance</h2><p>Repeated top-level PDF, DXF, PNG and ZIP operations; STEP is evaluated separately.</p></div></div>
+        <div id="performance-kpis" class="kpi-grid compact"></div>
+        <div class="chart-grid">
+          <article class="chart-card wide">
+            <div class="chart-header"><div><h3>Processing time by mixed batch size</h3><p>Median elapsed time with observed minimum and maximum</p></div><a class="chart-link" href="benchmark-data/csv/07_processing_scalability.csv" download>CSV ↓</a></div>
+            <div id="general-time" class="plot tall"></div>
+            <p class="chart-note">Repeated synthetic workloads; timing depends on hardware, software, workload mix and caching.</p>
+          </article>
+          <article class="chart-card">
+            <div class="chart-header"><div><h3>Throughput by format</h3><p>Median top-level files processed per second</p></div><a class="chart-link" href="benchmark-data/csv/08_throughput_by_format.csv" download>CSV ↓</a></div>
+            <div id="format-throughput" class="plot"></div><p class="chart-note">A ZIP file may contain multiple documents. Format-level workloads are not equivalent in complexity.</p>
+          </article>
+          <article class="chart-card">
+            <div class="chart-header"><div><h3>General memory scalability</h3><p>Maximum sampled RSS across repetitions</p></div><a class="chart-link" href="benchmark-data/csv/09_general_memory.csv" download>CSV ↓</a></div>
+            <div id="general-memory" class="plot"></div><p class="chart-note">Sampled RSS is not a continuous measurement of peak memory.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="step" class="section">
+        <div class="section-row"><div><h2>STEP scalability</h2><p>Sequential processing operations with FreeCAD geometry metric comparison.</p></div></div>
+        <div id="step-kpis" class="kpi-grid compact"></div>
+        <div class="chart-grid">
+          <article class="chart-card wide">
+            <div class="chart-header"><div><h3>STEP processing time by batch size</h3><p>Median, minimum and maximum observed elapsed time</p></div><a class="chart-link" href="benchmark-data/csv/10_step_scalability.csv" download>CSV ↓</a></div>
+            <div id="step-time" class="plot tall"></div>
+          </article>
+          <article class="chart-card">
+            <div class="chart-header"><div><h3>STEP throughput</h3><p>Median successful files per second</p></div><a class="chart-link" href="benchmark-data/csv/11_step_throughput.csv" download>CSV ↓</a></div>
+            <div id="step-throughput" class="plot"></div>
+          </article>
+          <article class="chart-card">
+            <div class="chart-header"><div><h3>STEP memory scalability</h3><p>Median and maximum sampled peak RSS</p></div><a class="chart-link" href="benchmark-data/csv/12_step_memory.csv" download>CSV ↓</a></div>
+            <div id="step-memory" class="plot"></div>
+          </article>
+        </div>
+        <p class="section-note">STEP file operations are repeated runs, not unique designs. Every output remains subject to manual privacy and release review, even when geometry matches.</p>
+      </section>
+
+      <section id="methodology" class="section">
+        <div class="section-row"><div><h2>Methodology &amp; limitations</h2><p>How to interpret the benchmark evidence responsibly.</p></div></div>
+        <div class="method-grid">
+          <article class="info-card"><h3>Exact-span detection</h3><p>Precision = TP / (TP + FP). Recall = TP / (TP + FN). F1 is the harmonic mean of precision and recall. A match requires the expected category and exact text span.</p><p>Development datasets informed rule tuning. The frozen holdout is separate but synthetic, not an external industrial dataset.</p></article>
+          <article class="info-card"><h3>Privacy checks</h3><p>Identify observable planted identifiers before processing, then check that they are absent, while selected engineering text and metadata checks pass. Pseudonym consistency is verified for eligible text replacements only.</p></article>
+          <article class="info-card"><h3>Geometry checks</h3><p>Compare volume, surface area, bounding-box dimensions, topology counts and validity in controlled CAD models. Deliberate geometry changes serve as negative controls.</p></article>
+          <article class="info-card"><h3>Performance and memory</h3><p>Repeated synthetic batches measure elapsed time, files per second and sampled resident set size (RSS). RSS may miss short-lived peaks or double-count shared memory. No results generalize automatically to other machines.</p></article>
+        </div>
+        <div class="info-card limits"><h3>Scope and provenance</h3><div id="limitations"></div><details><summary>Evaluation hashes and source-report provenance</summary><dl id="provenance"></dl></details></div>
+      </section>
+
+      <section id="downloads" class="section">
+        <div class="section-row"><div><h2>Downloads</h2><p>Publication-safe aggregate results and reproducible figures. Original input files and raw error records are excluded.</p></div></div>
+        <div class="download-grid">
+          <a class="download-card" href="benchmark-data/benchmark_summary.json" download><span class="file-icon">JSON</span><div><strong>Combined benchmark summary</strong><small>All figure tables, metrics and provenance</small></div><span class="download-arrow">↓</span></a>
+          <a class="download-card" href="benchmark-data/summary_metrics.csv" download><span class="file-icon">CSV</span><div><strong>Headline metrics</strong><small>Counts, percentages and benchmark scopes</small></div><span class="download-arrow">↓</span></a>
+          <a class="download-card" href="benchmark-data/figures.zip" download><span class="file-icon">ZIP</span><div><strong>Publication-ready figures</strong><small>All original PNG and SVG exports</small></div><span class="download-arrow">↓</span></a>
+        </div>
+        <article class="info-card"><h3>Figure-level data</h3><p>Download the exact CSV behind each visualization.</p><div id="figure-downloads" class="figure-downloads"></div></article>
+      </section>
+      <footer>Machina CAD De-ID · El Mehdi Bensouda <span>Research prototype · Synthetic benchmark evidence</span></footer>
+    </div>
+  </main>
+  <noscript><div class="noscript">JavaScript is required to explore the interactive charts. <a href="benchmark-data/benchmark_summary.json">Download the aggregate results</a>.</div></noscript>
+</body>
+</html>

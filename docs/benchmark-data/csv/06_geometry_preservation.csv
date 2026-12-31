@@ -1,0 +1,6 @@
+metric,successful_checks,total_checks,rate_percent
+Models passing benchmark,6,6,100.0
+Geometry metric matches,6,6,100.0
+Topology count / validity checks,6,6,100.0
+Original models unchanged,6,6,100.0
+Negative controls rejected,2,2,100.0

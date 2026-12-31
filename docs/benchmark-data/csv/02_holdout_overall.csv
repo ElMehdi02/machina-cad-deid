@@ -1,0 +1,4 @@
+metric,rate_percent,numerator,denominator
+Precision,99.54648499999999,439,441
+Recall,97.555556,439,450
+F1 score,98.540965,878,891
