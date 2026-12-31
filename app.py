@@ -1,5 +1,6 @@
 """Machina CAD De-ID Studio — local-only Streamlit review application."""
 from __future__ import annotations
+from studio_overview import render_overview
 
 import io
 import json
@@ -24,27 +25,12 @@ KEY_PROJECT = "Existing project key (consistent across runs)"
 KEY_ONCE = "New key for this run only"
 
 st.set_page_config(page_title="Machina CAD De-ID Studio", page_icon="⬡", layout="wide")
-st.markdown("""
-<style>
-.block-container {max-width: 1240px; padding-top: 2.1rem; padding-bottom: 3rem;}
-[data-testid="stSidebar"] {background-color: #e9f1f3;}
-[data-testid="stMetric"] {background: #ffffff; border: 1px solid #dce5e9;
-    border-radius: 12px; padding: 15px 17px; min-height: 110px;}
-[data-testid="stMetricValue"] {color: #143647;}
-.studio-hero {background: linear-gradient(115deg,#142b3d,#214d58); color:#fff;
-    padding: 25px 29px; border-radius: 15px; margin: 0 0 18px 0;}
-.studio-hero h1 {font-size:clamp(1.6rem,3vw,2.6rem); line-height:1.15;
-    color:#fff; margin:0 0 10px 0; padding:0; letter-spacing:-0.04em;}
-.studio-hero p {font-size:1rem; color:#d6e8ed; margin:0; line-height:1.55;}
-.studio-hero strong {color:#a7e5d7; font-size:.76rem; letter-spacing:.12em;}
-@media(max-width:650px){.studio-hero{padding:21px;}}
-</style>
-<div class="studio-hero">
-<strong>MACHINA / CAD DE-ID</strong>
-<h1>De-ID Studio</h1>
-<p>Process engineering files locally, inspect privacy findings and validate STEP geometry before private review.</p>
-</div>
-""", unsafe_allow_html=True)
+from studio_theme import apply_theme, render_hero
+
+
+apply_theme()
+render_hero()
+render_overview(BENCHMARKS)
 
 if "studio_epoch" not in st.session_state:
     st.session_state.studio_epoch = 0
@@ -425,7 +411,7 @@ with guide_tab:
 - OCR and pattern-based auditing can miss identifiers, including names, labels, logos, hidden content and identifying geometry.
 - Native SolidWorks and Inventor, complete assembly-reference rewriting, BOMs and arbitrary nested archives are not supported.
 - STEP metric agreement does not establish identical geometry or connectivity.
-- Preview supports output images and the first page of PDFs only; it is not a before/after CAD viewer.
+- Preview supports images, first-page PDFs, interactive STEP and DXF visualization, and private before-and-after comparison. Visual previews do not establish privacy or geometric equivalence.
 - This is a local single-user prototype. It has no authentication, durable job queue, secure-erasure guarantee or public deployment configuration.
 - Use only trusted, authorized files. The UI imposes batch limits but does not provide a sandbox for untrusted file parsers or cap every intermediate operation.
 """)
