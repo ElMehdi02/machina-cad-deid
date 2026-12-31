@@ -13,3 +13,10 @@ upload_token.txt
 benchmarks/datasets/
 benchmarks/results/
 benchmarks/plots/
+
+# Local application environment
+.venv-app/
+
+# Local development files and secrets
+.agents/
+.streamlit/secrets.toml

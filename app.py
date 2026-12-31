@@ -1,0 +1,314 @@
+"""Machina CAD De-ID Studio — local-only Streamlit review application."""
+from __future__ import annotations
+
+import io
+import json
+import math
+import sys
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from studio_backend import (
+    EXTENSIONS, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, MIB,
+    RunResult, StudioError, Upload, find_freecad, load_project_key,
+    new_run_key, run_batch,
+)
+
+ROOT = Path(__file__).resolve().parent
+PROJECT_KEY = ROOT / "data" / "private" / "key.txt"
+BENCHMARKS = ROOT / "docs" / "benchmark-data" / "benchmark_summary.json"
+DASHBOARD = "https://elmehdi02.github.io/machina-cad-deid/"
+KEY_PROJECT = "Existing project key (consistent across runs)"
+KEY_ONCE = "New key for this run only"
+
+st.set_page_config(page_title="Machina CAD De-ID Studio", page_icon="⬡", layout="wide")
+st.markdown("""
+<style>
+.block-container {max-width: 1240px; padding-top: 2.1rem; padding-bottom: 3rem;}
+[data-testid="stSidebar"] {background-color: #e9f1f3;}
+[data-testid="stMetric"] {background: #ffffff; border: 1px solid #dce5e9;
+    border-radius: 12px; padding: 15px 17px; min-height: 110px;}
+[data-testid="stMetricValue"] {color: #143647;}
+.studio-hero {background: linear-gradient(115deg,#142b3d,#214d58); color:#fff;
+    padding: 25px 29px; border-radius: 15px; margin: 0 0 18px 0;}
+.studio-hero h1 {font-size:clamp(1.6rem,3vw,2.6rem); line-height:1.15;
+    color:#fff; margin:0 0 10px 0; padding:0; letter-spacing:-0.04em;}
+.studio-hero p {font-size:1rem; color:#d6e8ed; margin:0; line-height:1.55;}
+.studio-hero strong {color:#a7e5d7; font-size:.76rem; letter-spacing:.12em;}
+@media(max-width:650px){.studio-hero{padding:21px;}}
+</style>
+<div class="studio-hero">
+<strong>MACHINA / CAD DE-ID</strong>
+<h1>De-ID Studio</h1>
+<p>Process engineering files locally, inspect privacy findings and validate STEP geometry before private review.</p>
+</div>
+""", unsafe_allow_html=True)
+
+if "studio_epoch" not in st.session_state:
+    st.session_state.studio_epoch = 0
+if "studio_result" not in st.session_state:
+    st.session_state.studio_result = None
+if "studio_feedback" not in st.session_state:
+    st.session_state.studio_feedback = ""
+
+
+def mib(n: int) -> str:
+    return f"{n / MIB:.2f} MiB"
+
+
+def clear_session():
+    st.session_state.studio_result = None
+    st.session_state.studio_feedback = ""
+    st.session_state.studio_epoch += 1
+
+
+with st.sidebar:
+    st.header("Workspace")
+    st.success("Local processing · review required")
+    st.caption(f"Python {sys.version.split()[0]} · Streamlit {st.__version__}")
+    freecad_cmd = find_freecad()
+    st.write("FreeCAD command")
+    st.caption("Detected" if freecad_cmd else "Not detected; STEP validation may fail or be unavailable.")
+    if PROJECT_KEY.is_file():
+        st.caption("Existing project key found. Its value is never shown.")
+    else:
+        st.caption("No existing project key found. Use a one-time key for synthetic testing.")
+    st.divider()
+    st.write("Batch limits")
+    st.caption("20 files · 64 MiB per file · 128 MiB total. ZIP limits also apply.")
+    st.button("Clear session", on_click=clear_session, help="Discard the current review bundle and clear the upload selection.")
+    st.caption("Closing the server is recommended when working with sensitive files.")
+
+st.warning("Manual review is mandatory. Successful processing, no pattern matches and matching geometry are not release approval.", icon="⚠️")
+process_tab, review_tab, evidence_tab, guide_tab = st.tabs([
+    "Process files", "Review results", "Benchmark evidence", "Guide"
+])
+
+with process_tab:
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        st.subheader("Upload engineering files")
+        st.caption("PDF, DXF, PNG, JPEG, ZIP, STEP and STP. Native SolidWorks and Inventor files are not supported.")
+        uploads = st.file_uploader(
+            "Choose files for a private local run", type=[x[1:] for x in EXTENSIONS],
+            accept_multiple_files=True, key=f"studio_uploads_{st.session_state.studio_epoch}",
+        )
+        selected = len(uploads or [])
+        input_size = sum(item.size for item in (uploads or []))
+        a, b = st.columns(2)
+        a.metric("Selected files", selected)
+        b.metric("Batch size", mib(input_size))
+        if uploads:
+            st.caption("Original filenames are visible in the upload widget. Output names and reports are pseudonymous.")
+        too_large = (selected > MAX_FILES or input_size > MAX_TOTAL_BYTES
+                     or any(item.size > MAX_FILE_BYTES for item in (uploads or [])))
+        if too_large:
+            st.error("Your selection exceeds the Studio limits. Select a smaller batch.")
+        if st.session_state.studio_feedback:
+            st.success(st.session_state.studio_feedback)
+    with right:
+        st.subheader("Processing settings")
+        key_mode = st.radio("Pseudonymization key", [KEY_PROJECT, KEY_ONCE],
+                            index=0 if PROJECT_KEY.is_file() else 1)
+        if key_mode == KEY_PROJECT:
+            st.caption("Same existing project key supports consistent pseudonyms for identical detected values across runs.")
+            if not PROJECT_KEY.is_file():
+                st.error("Existing key not found. Choose a one-time key for synthetic testing, or configure the project key locally.")
+        else:
+            st.info("A random private key is generated for this run only. Pseudonyms will differ between runs.")
+        if uploads and any(Path(item.name).suffix.lower() in {".step", ".stp"} for item in uploads):
+            st.caption("STEP files use the current FreeCAD validation workflow and remain review-only, regardless of the result.")
+        confirmed = st.checkbox("I have permission to process these files locally.", key=f"permission_{st.session_state.studio_epoch}")
+        blocked = (not uploads or too_large or not confirmed
+                   or (key_mode == KEY_PROJECT and not PROJECT_KEY.is_file()))
+        if st.button("Run de-identification", type="primary", disabled=blocked):
+            # Never show a stale previous run if a new one fails.
+            st.session_state.studio_result = None
+            st.session_state.studio_feedback = ""
+            try:
+                secret = load_project_key(PROJECT_KEY) if key_mode == KEY_PROJECT else new_run_key()
+                with st.spinner("Running the existing privacy and geometry pipeline…"):
+                    result = run_batch(tuple(Upload(item.name, item.getvalue()) for item in uploads),
+                                       secret, freecad_cmd=freecad_cmd)
+                st.session_state.studio_result = result
+                st.session_state.studio_feedback = (
+                    f"Run {result.run_id} finished. Open Review results to inspect the outcome. "
+                    "The upload selection has been cleared."
+                )
+                st.session_state.studio_epoch += 1
+                st.rerun()
+            except StudioError as exc:
+                st.error(str(exc))
+            except Exception:
+                st.error("Processing failed. No new review bundle was retained.")
+        st.caption("Temporary raw files are cleaned up when the run returns. Output artifacts remain in browser-session memory until cleared or the session ends.")
+
+
+def artifact_rows(result: RunResult):
+    rows = []
+    sizes = {a.path: len(a.content) for a in result.artifacts}
+    for group, name_key in (("processed", "file"), ("review_required", "output")):
+        for row in result.report[group]:
+            rows.append({"Output file": row[name_key], "Format": Path(row[name_key]).suffix[1:].upper(),
+                         "Replacements": row["replacements"], "Privacy audit": row["privacy_status"],
+                         "Findings": row["privacy_findings"], "Registered": row["registered_pseudonyms"],
+                         "Unverified": row["unverified_findings"],
+                         "Geometry": row.get("geometry_validation", "Not applicable"),
+                         "Release": "REVIEW_REQUIRED", "Size (MiB)": round(sizes[row[name_key]] / MIB, 3)})
+    return rows
+
+
+def make_preview(path: str, data: bytes) -> bytes | None:
+    """Render only selected output, as pixels; never execute PDF attachment content."""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".pdf":
+        import fitz
+        with fitz.open(stream=data, filetype="pdf") as document:
+            if document.needs_pass or not len(document):
+                return None
+            page = document[0]
+            width, height = page.rect.width, page.rect.height
+            if not (math.isfinite(width) and math.isfinite(height) and width > 0 and height > 0):
+                return None
+            scale = min(1.6, 1200 / width, 1400 / height)
+            return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes("png")
+    if suffix in {".png", ".jpg", ".jpeg"}:
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as picture:
+            if picture.width * picture.height > 30_000_000:
+                return None
+            picture.thumbnail((1200, 1400))
+            buf = io.BytesIO()
+            picture.convert("RGB").save(buf, format="PNG")
+            return buf.getvalue()
+    return None
+
+
+with review_tab:
+    result = st.session_state.studio_result
+    if result is None:
+        st.subheader("Review a processing run")
+        st.info("No run in this session yet. Upload files and run de-identification first.")
+    else:
+        report = result.report
+        records = report["processed"] + report["review_required"]
+        st.subheader("Run results")
+        st.caption(f"Run {result.run_id} · {result.created_utc} · {result.elapsed_seconds:.2f} seconds (app processing and packaging)")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Input files", result.input_count)
+        c2.metric("Review artifacts", len(result.artifacts))
+        c3.metric("Replacements", sum(r["replacements"] for r in records))
+        c4.metric("Failed / unsupported", result.not_processed)
+        if result.not_processed:
+            st.warning("This is a partial run. Failed or unsupported inputs were not copied into the review bundle.")
+        if not result.artifacts:
+            st.error("No review artifacts were produced. Inspect the report before retrying.")
+        a, b, c = st.columns(3)
+        a.metric("Unverified findings", sum(r["unverified_findings"] for r in records))
+        b.metric("Registered pseudonyms", sum(r["registered_pseudonyms"] for r in records))
+        step_rows = report["review_required"]
+        matches = sum(r["geometry_validation"] == "MATCHED_METRICS" for r in step_rows)
+        c.metric("STEP metric matches", f"{matches}/{len(step_rows)}" if step_rows else "Not applicable")
+        st.caption(f"Input: {mib(result.input_bytes)} · output artifacts: {mib(result.output_bytes)}. Sizes are descriptive, not a preservation metric.")
+        if records:
+            st.subheader("File-level review")
+            st.dataframe(artifact_rows(result), hide_index=True)
+            counts = {}
+            for row in records:
+                for category, count in row["privacy_categories"].items():
+                    counts[category] = counts.get(category, 0) + count
+            if counts:
+                st.subheader("Audit findings by category")
+                st.bar_chart(pd.DataFrame({"Category": list(counts), "Findings": list(counts.values())}),
+                             x="Category", y="Findings", color="#087f76")
+            else:
+                st.info("The configured audit returned no pattern matches for the produced artifacts. Other identifying content can remain.")
+        if report["failed"] or report["unsupported"]:
+            st.subheader("Exceptions")
+            st.dataframe(report["failed"] + report["unsupported"], hide_index=True)
+        st.divider()
+        dl1, dl2 = st.columns([3, 2])
+        with dl1:
+            st.subheader("Private review downloads")
+            st.caption("The report contains status and counts, not original identifiers. The output bundle may still contain sensitive information.")
+            st.download_button("Download processing report (JSON)", result.report_bytes,
+                               file_name="processing_report.json", mime="application/json",
+                               key=f"report_{result.run_id}")
+            ack = st.checkbox("I understand these artifacts require manual review and must remain private.",
+                              key=f"ack_{result.run_id}")
+            if ack and result.artifacts:
+                st.download_button("Download private review bundle (ZIP)", result.bundle_bytes,
+                                   file_name=f"machina_review_{result.run_id}.zip", mime="application/zip",
+                                   type="primary", key=f"bundle_{result.run_id}")
+            elif result.artifacts:
+                st.caption("Acknowledge the review requirement to enable artifact downloads.")
+        with dl2:
+            st.subheader("Inspect a review artifact")
+            if result.artifacts:
+                paths = {a.path: a for a in result.artifacts}
+                chosen = st.selectbox("Pseudonymous output", list(paths), key=f"select_{result.run_id}")
+                item = paths[chosen]
+                if st.checkbox("Render a local PDF/image preview", key=f"preview_{result.run_id}"):
+                    try:
+                        preview = make_preview(chosen, item.content)
+                        if preview is not None:
+                            st.image(preview, caption="Processed output preview; not an audit or release approval.")
+                        else:
+                            st.caption("No preview for this file. Inspect CAD and ZIP outputs using trusted local tools.")
+                    except Exception:
+                        st.warning("Preview could not be rendered. Inspect the artifact locally.")
+                if ack:
+                    st.download_button("Download selected review artifact", item.content,
+                                       file_name=Path(item.path).name, mime="application/octet-stream",
+                                       key=f"artifact_{result.run_id}")
+            else:
+                st.caption("No artifact available for inspection.")
+
+with evidence_tab:
+    st.subheader("Historical benchmark evidence")
+    st.caption("Frozen synthetic results from the project's tracked aggregate export, not from the files uploaded in Studio.")
+    try:
+        history = json.loads(BENCHMARKS.read_text(encoding="utf-8"))
+        tables = history["figure_tables"]
+        overall = {row["metric"]: row["rate_percent"] for row in tables["02_holdout_overall"]}
+        a, b, c = st.columns(3)
+        a.metric("Exact-span precision", f"{overall['Precision']:.2f}%")
+        b.metric("Exact-span recall", f"{overall['Recall']:.2f}%")
+        c.metric("Exact-span F1", f"{overall['F1 score']:.2f}%")
+        st.subheader("Detection by identifier category")
+        categories = pd.DataFrame(tables["03_holdout_by_category"])
+        st.bar_chart(categories, x="category", y="recall_percent", color="#087f76")
+        st.dataframe(categories[["category", "expected_identifiers", "true_positives", "false_positives", "false_negatives", "f1_percent"]], hide_index=True)
+        a, b = st.columns(2)
+        with a:
+            st.subheader("Controlled privacy checks")
+            st.dataframe(tables["05_privacy_effectiveness"], hide_index=True)
+        with b:
+            st.subheader("Synthetic geometry checks")
+            st.dataframe(tables["06_geometry_preservation"], hide_index=True)
+        st.caption(history["limitations"]["holdout"] + " " + history["limitations"]["release"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        st.info("The historical aggregate export is unavailable or has an incompatible schema. The processing pipeline remains available.")
+    st.link_button("Open benchmark explorer (website)", DASHBOARD)
+
+with guide_tab:
+    st.subheader("Review workflow")
+    st.markdown("""
+1. Select supported files that you are authorized to process. Begin with synthetic examples.
+2. Use the existing private key for consistency across runs, or a one-time key for an isolated test.
+3. Run the pipeline. Each run uses its own temporary folders and leaves the source files unchanged.
+4. Inspect all reported findings, failed files and STEP metric statuses. Review output in trusted local tools.
+5. Download review artifacts only for authorized private inspection. Clear the session afterward.
+""")
+    st.subheader("Scope and limitations")
+    st.markdown("""
+- OCR and pattern-based auditing can miss identifiers, including names, labels, logos, hidden content and identifying geometry.
+- Native SolidWorks and Inventor, complete assembly-reference rewriting, BOMs and arbitrary nested archives are not supported.
+- STEP metric agreement does not establish identical geometry or connectivity.
+- Preview supports output images and the first page of PDFs only; it is not a before/after CAD viewer.
+- This is a local single-user prototype. It has no authentication, durable job queue, secure-erasure guarantee or public deployment configuration.
+- Use only trusted, authorized files. The UI imposes batch limits but does not provide a sandbox for untrusted file parsers or cap every intermediate operation.
+""")
+    st.info("The original full Machina challenge and official scoring are not part of this local Studio run.")
