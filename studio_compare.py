@@ -226,3 +226,15 @@ def render_comparison(result, preview_function):
             "These are independent visual previews, "
             "not proof of geometry equivalence or privacy."
         )
+
+
+        if kind == "step":
+
+            from studio_geometry import (
+                render_step_geometry_dashboard,
+            )
+
+            render_step_geometry_dashboard(
+                original.getvalue(),
+                artifact.content,
+            )
