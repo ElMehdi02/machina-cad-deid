@@ -1,0 +1,29 @@
+digraph "08_manual_review" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.30, ranksep=.42, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>Manual review and release boundary</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">Processing success, no pattern matches and matching geometry never equal release permission</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  subgraph cluster_auto {
+    label="AUTOMATED PIPELINE"; labelloc=t; labeljust=l; color="#CAD8E3"; bgcolor="#F8FAFC"; style="rounded,filled"; fontname="DejaVu Sans"; fontsize=11; fontcolor="#53677C"; margin=15;
+  normal [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Non-STEP outputs</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">processed[]</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Audited staged copies</FONT>>];
+  step [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>STEP outputs</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">review_required[]</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Privacy + geometry statuses</FONT>>];
+  report [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>processing_report.json</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">release_status = REVIEW_REQUIRED</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">for every successful output</FONT>>];
+  { rank=same; normal; step; }
+  normal -> report;
+  step -> report;
+  }
+  subgraph cluster_manual {
+    label="EXTERNAL HUMAN PROCESS — NOT AUTOMATED BY THIS PROTOTYPE"; labelloc=t; labeljust=l; color="#CAD8E3"; bgcolor="#F8FAFC"; style="rounded,filled"; fontname="DejaVu Sans"; fontsize=11; fontcolor="#53677C"; margin=15;
+  inspect [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Review the artifact and report</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Visible + hidden data</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Unverified findings · intended use</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Engineering suitability; STEP geometry</FONT>>];
+  decision [shape=diamond, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Reviewer decision</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">According to authorized policy</FONT>>];
+  accept [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Authorized release</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Only after independent approval</FONT>>];
+  reject [shape=box, fillcolor="#FCEDED", color="#D8A0A0", label=<<FONT POINT-SIZE="13" COLOR="#8F3D3D"><B>Withhold / remediate</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">No public release</FONT>>];
+  { rank=same; accept; reject; }
+  inspect -> decision;
+  decision -> accept [label="Approved externally"];
+  decision -> reject [label="Not approved"];
+  }
+  report -> inspect [label="Manual handoff", style="dashed", penwidth="1.6"];
+
+}

@@ -1,0 +1,42 @@
+digraph "02_processing_workflow" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.34, ranksep=.43, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>Folder processing workflow</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">Per-file outcomes are collected; the report is written after traversal</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  start [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Start processing folder</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Validate input, key, output</FONT>>];
+  scan [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Enumerate regular files</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Skip symlinks; sorted traversal</FONT>>];
+  ext [shape=diamond, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Supported extension?</B></FONT>>];
+  unsupported [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Unsupported</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Record extension only</FONT>>];
+  step [shape=diamond, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>STEP / STP?</B></FONT>>];
+  nstep [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Non-STEP path</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Derive output name</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Process → stage → audit</FONT>>];
+  sstep [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>STEP path</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Inspect → clean → audit</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">FreeCAD validation</FONT>>];
+  publish [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Publish staged copy</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">os.link; refuses existing target</FONT>>];
+  review [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Copy to review_required/</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Status retained regardless of metric match</FONT>>];
+  ok [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>processed[]</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">release_status = REVIEW_REQUIRED</FONT>>];
+  stepok [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>review_required[]</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">release_status = REVIEW_REQUIRED</FONT>>];
+  failed [shape=box, fillcolor="#FCEDED", color="#D8A0A0", label=<<FONT POINT-SIZE="13" COLOR="#8F3D3D"><B>failed[]</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Type + exception class</FONT>>];
+  report [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>processing_report.json</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">All report buckets for the run</FONT>>];
+  { rank=same; ext; unsupported; }
+  { rank=same; nstep; sstep; }
+  { rank=same; publish; review; }
+  { rank=same; ok; stepok; failed; }
+  start -> scan;
+  scan -> ext;
+  ext -> unsupported [label="No"];
+  ext -> step [label="Yes"];
+  step -> nstep [label="No"];
+  step -> sstep [label="Yes"];
+  nstep -> publish;
+  sstep -> review;
+  publish -> ok;
+  review -> stepok;
+  nstep -> failed [label="Exception", style="dashed", color="#B86565", constraint="false"];
+  sstep -> failed [label="Exception", style="dashed", color="#B86565", constraint="false"];
+  publish -> failed [style="dashed", color="#B86565", constraint="false"];
+  ok -> report;
+  stepok -> report;
+  failed -> report;
+  unsupported -> report;
+
+}

@@ -1,0 +1,24 @@
+digraph "06_archive_security" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.34, ranksep=.41, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>ZIP archive processing</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">Validation and member-level processing are enforced separately from release review</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  zip [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Source ZIP</B></FONT>>];
+  preflight [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Archive preflight</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Paths · duplicate entries · symlinks</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Member-count and expanded-size limits</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Supported member types</FONT>>];
+  members [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Supported members</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Process with format-specific handlers</FONT>>];
+  rebuild [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Rebuild cleaned ZIP</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Pseudonymous internal filenames</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Fixed timestamps; empty comments</FONT>>];
+  audit [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Independent ZIP audit</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Inspect archive + supported members</FONT>>];
+  out [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Staged ZIP published</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Only after audit completes</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Release still review required</FONT>>];
+  fail [shape=box, fillcolor="#FCEDED", color="#D8A0A0", label=<<FONT POINT-SIZE="13" COLOR="#8F3D3D"><B>Exception → failed[]</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">No completed staged publication</FONT>>];
+  { rank=same; rebuild; fail; }
+  zip -> preflight;
+  preflight -> members [label="Accepted"];
+  members -> rebuild;
+  rebuild -> audit;
+  audit -> out;
+  preflight -> fail [label="Rejected", style="dashed", color="#B86565"];
+  members -> fail [label="Processing error", style="dashed", color="#B86565", constraint="false"];
+  audit -> fail [label="Audit exception", style="dashed", color="#B86565", constraint="false"];
+
+}

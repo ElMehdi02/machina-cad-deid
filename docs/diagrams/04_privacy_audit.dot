@@ -1,0 +1,27 @@
+digraph "04_privacy_audit" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.30, ranksep=.40, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>Independent privacy auditing</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">A pattern match is not automatically a leak; provenance helps classify generated replacements</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  staged [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Cleaned staged artifact</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Format-specific privacy inspection</FONT>>];
+  prov [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Scoped provenance</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Generated pseudonyms registered</FONT>>];
+  scan [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>PrivacyAuditor</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Independent pattern-based scan</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Extract findings and categories</FONT>>];
+  classify [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Classify matched values</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Consult registered provenance</FONT>>];
+  reg [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>REGISTERED_PSEUDONYM</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Known generated replacement</FONT>>];
+  unv [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>UNVERIFIED / other</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Requires investigation or review</FONT>>];
+  status [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>summarize_privacy</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Counts only · categories · classifications</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">NO_PATTERN_MATCHES / REVIEW_REQUIRED</FONT>>];
+  result [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>release_status</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">REVIEW_REQUIRED</FONT>>];
+  { rank=same; staged; prov; }
+  { rank=same; reg; unv; }
+  staged -> scan;
+  scan -> classify;
+  prov -> classify;
+  classify -> reg [label="Registered"];
+  classify -> unv [label="Not registered"];
+  reg -> status;
+  unv -> status;
+  scan -> status [label="No findings"];
+  status -> result;
+
+}

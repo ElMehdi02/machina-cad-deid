@@ -1,0 +1,37 @@
+digraph "03_pseudonymization" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.28, ranksep=.43, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>Detection and pseudonymization</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">Content handling and filename identifiers are separate uses of the local secret key</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  subgraph cluster_content {
+    label="CONTENT PATH"; labelloc=t; labeljust=l; color="#CAD8E3"; bgcolor="#F8FAFC"; style="rounded,filled"; fontname="DejaVu Sans"; fontsize=11; fontcolor="#53677C"; margin=15;
+  extract [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Supported format extraction</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Text spans / OCR lines</FONT>>];
+  detect [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>SensitiveInfoDetector</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Category + exact text span</FONT>>];
+  pseudo [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Pseudonymizer</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Keyed HMAC-SHA256</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Category-specific replacement</FONT>>];
+  mask [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Text output</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Format-specific text replacement</FONT>>];
+  image [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Image masking</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Cover detected text pixels</FONT>>];
+  record [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Run-scoped provenance</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Generated replacements</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Tracked for audit classification</FONT>>];
+  extract -> detect;
+  detect -> pseudo;
+  pseudo -> mask;
+  pseudo -> record;
+  detect -> image;
+  }
+  subgraph cluster_names {
+    label="FILE NAME PATH"; labelloc=t; labeljust=l; color="#CAD8E3"; bgcolor="#F8FAFC"; style="rounded,filled"; fontname="DejaVu Sans"; fontsize=11; fontcolor="#53677C"; margin=15;
+  relative [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Relative path + extension</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Original path stays local</FONT>>];
+  id [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Filename HMAC functions</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">HMAC-SHA256 over relative path</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Non-STEP: first 24 hex characters</FONT>>];
+  name [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Pseudonymous output name</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Extension retained</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">STEP: FilenameAnonymizer + 16-hex path digest</FONT>>];
+  relative -> id;
+  id -> name;
+  }
+  secret [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Private HMAC key</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Same key supports consistency</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Never included in public exports</FONT>>];
+  secret -> pseudo [label="Content key", constraint="false"];
+  secret -> id [label="Filename key", constraint="false"];
+  { rank=same; extract; relative; secret; }
+  { rank=same; detect; id; }
+  { rank=same; pseudo; name; }
+  { rank=same; mask; record; image; }
+
+}

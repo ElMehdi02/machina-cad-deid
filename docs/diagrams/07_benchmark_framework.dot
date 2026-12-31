@@ -1,0 +1,36 @@
+digraph "07_benchmark_framework" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.25, ranksep=.40, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>Benchmark evidence and publication</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">Measurements remain separate from the production file-processing workflow</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  subgraph cluster_experiments {
+    label="BENCHMARK EXPERIMENTS"; labelloc=t; labeljust=l; color="#CAD8E3"; bgcolor="#F8FAFC"; style="rounded,filled"; fontname="DejaVu Sans"; fontsize=11; fontcolor="#53677C"; margin=15;
+  dev [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Development detection</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Original + second synthetic sets</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Informed detector tuning</FONT>>];
+  hold [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Frozen holdout</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Detector v3.1; separate evaluation</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Exact-span precision / recall / F1</FONT>>];
+  privacy [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Privacy effectiveness</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Observable planted identifiers</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Engineering text + metadata checks</FONT>>];
+  geometry [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>STEP geometry</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Metric and topology-count comparisons</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Altered negative controls</FONT>>];
+  performance [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Performance</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Mixed / format batches</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">STEP scalability separately</FONT>>];
+  { rank=same; dev; hold; privacy; }
+  { rank=same; geometry; performance; }
+  dev -> geometry [style="invis"];
+  hold -> performance [style="invis"];
+  }
+  historical [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Preserved historical reports</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Local benchmark JSON files</FONT>>];
+  runner [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>run_benchmarks</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Consolidates report references</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Preserves historical reports</FONT>>];
+  export [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>export_results</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Allowlisted aggregate tables</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">CSV + summary JSON</FONT>>];
+  figures [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>generate_figures</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">12 charts · PNG / SVG / HTML</FONT>>];
+  publish [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>publish_dashboard</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Aggregate data + chart downloads</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Local docs/ assets</FONT>>];
+  pages [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>GitHub Pages</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Benchmark explorer</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Public aggregate evidence only</FONT>>];
+  dev -> historical;
+  hold -> historical;
+  privacy -> historical;
+  geometry -> historical;
+  performance -> historical;
+  historical -> runner;
+  runner -> export;
+  export -> figures;
+  figures -> publish;
+  publish -> pages;
+
+}

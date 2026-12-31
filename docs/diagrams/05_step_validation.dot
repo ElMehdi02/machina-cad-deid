@@ -1,0 +1,33 @@
+digraph "05_step_validation" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.32, ranksep=.35, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>STEP sanitization and geometry validation</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">A geometry match is evidence of metric preservation, not release authorization</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  source [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Original STEP / STP</B></FONT>>];
+  subgraph cluster_cleaning {
+    label="TEMPORARY STEP WORKSPACE"; labelloc=t; labeljust=l; color="#CAD8E3"; bgcolor="#F8FAFC"; style="rounded,filled"; fontname="DejaVu Sans"; fontsize=11; fontcolor="#53677C"; margin=15;
+  inspect [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>STEPProcessor.inspect</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Initial inspection</FONT>>];
+  header [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>anonymize_step_header</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Write header.step</FONT>>];
+  prod [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>STEPProductAnonymizer</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Write clean.step</FONT>>];
+  reinspect [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Inspect cleaned STEP</B></FONT>>];
+  audit [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>PrivacyAuditor</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Use scoped provenance</FONT>>];
+  inspect -> header;
+  header -> prod;
+  prod -> reinspect;
+  reinspect -> audit;
+  }
+  source -> inspect;
+  validation [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>validate_with_freecad</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Compare original and cleaned</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Return geometry status</FONT>>];
+  copy [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Cleaned STEP review artifact</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Copy into review_required/</FONT>>];
+  report [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>STEP report record</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Geometry status + privacy summary</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">status = REVIEW_REQUIRED</FONT>>];
+  exception [shape=box, fillcolor="#FCEDED", color="#D8A0A0", label=<<FONT POINT-SIZE="13" COLOR="#8F3D3D"><B>Exception → failed[]</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Type and error class</FONT>>];
+  audit -> validation;
+  validation -> copy [label="Returned status"];
+  copy -> report;
+  source -> validation [label="Original source", style="dashed", constraint="false"];
+  audit -> exception [label="Audit exception", style="dashed", color="#B86565", constraint="false"];
+  validation -> exception [label="Validation exception", style="dashed", color="#B86565", constraint="false"];
+  { rank=same; copy; exception; }
+
+}

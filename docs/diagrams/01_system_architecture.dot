@@ -1,0 +1,41 @@
+digraph "01_system_architecture" {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", margin=0, nodesep=.28, ranksep=.40, newrank=true,
+    fontname="DejaVu Sans", labelloc=t, labeljust=l, splines=polyline, outputorder=edgesfirst,
+    label=<<FONT FACE="DejaVu Sans" POINT-SIZE="20" COLOR="#172B40"><B>System architecture</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="11" COLOR="#53677C">Private local processing → independent checks → review artifacts; no automatic release</FONT><BR ALIGN="LEFT"/>>];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, margin=".15,.12", penwidth=1.15];
+  edge [color="#667D91", penwidth=1.35, arrowsize=.68, fontname="DejaVu Sans", fontsize=10, fontcolor="#53677C"];
+  subgraph cluster_private {
+    label="PRIVATE LOCAL INPUT"; labelloc=t; labeljust=l; color="#CAD8E3"; bgcolor="#F8FAFC"; style="rounded,filled"; fontname="DejaVu Sans"; fontsize=11; fontcolor="#53677C"; margin=15;
+  files [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Input folder</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">CAD / documents / ZIP</FONT>>];
+  key [shape=box, fillcolor="#EAF3FA", color="#9ABDD2", label=<<FONT POINT-SIZE="13" COLOR="#174D6B"><B>Secret key file</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Locally supplied HMAC key</FONT>>];
+  { rank=same; files; key; }
+  }
+  main [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>CLI orchestrator</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">main.py</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Validate paths · select run · dispatch</FONT>>];
+  common [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>Non-STEP processors</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">PDF · DXF · image · ZIP</FONT>>];
+  step [shape=box, fillcolor="#E8F5F1", color="#7FB9AA", label=<<FONT POINT-SIZE="13" COLOR="#166B60"><B>STEP pipeline</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Header + product sanitization</FONT>>];
+  audit1 [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Staged privacy audit</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Scoped provenance</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Pattern findings</FONT>>];
+  audit2 [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>STEP privacy audit</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Re-inspect cleaned STEP</FONT>>];
+  geom [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>FreeCAD validation</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Source vs cleaned metrics</FONT>>];
+  out1 [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Processed outputs</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Pseudonymous names</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Review required</FONT>>];
+  out2 [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>review_required/</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">STEP artifacts</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Geometry status recorded</FONT>>];
+  report [shape=box, fillcolor="#EBF0F5", color="#9CADBE", label=<<FONT POINT-SIZE="13" COLOR="#2F4B63"><B>Processing report</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Counts · status · error classes</FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">No raw matched values in summary</FONT>>];
+  review [shape=box, fillcolor="#FFF4E2", color="#DAB16D", label=<<FONT POINT-SIZE="13" COLOR="#885710"><B>Manual release review</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#40566B">Outside automated pipeline</FONT>>];
+  { rank=same; common; step; }
+  { rank=same; audit1; audit2; }
+  { rank=same; out1; out2; }
+  files -> main;
+  key -> main;
+  main -> common [label="PDF/DXF/images/ZIP"];
+  main -> step [label="STEP/STP"];
+  common -> audit1;
+  step -> audit2;
+  audit2 -> geom;
+  audit1 -> out1;
+  geom -> out2;
+  out1 -> report;
+  out2 -> report;
+  report -> review;
+  out1 -> review [style="dashed", constraint="false"];
+  out2 -> review [style="dashed", constraint="false"];
+
+}
