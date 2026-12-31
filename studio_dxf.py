@@ -47,6 +47,7 @@ def render_worker(input_path, output_path, info_path):
     from ezdxf.addons.drawing import Frontend, RenderContext
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
     from ezdxf.addons.drawing.properties import LayoutProperties
+    from ezdxf.addons.drawing.config import Configuration
 
     doc = ezdxf.readfile(input_path)
     msp = doc.modelspace()
@@ -78,7 +79,7 @@ def render_worker(input_path, output_path, info_path):
 
     backend = MatplotlibBackend(ax)
 
-    Frontend(ctx, backend).draw_layout(
+    Frontend(ctx, backend, config=Configuration(min_lineweight=2.5)).draw_layout(
         msp,
         finalize=True,
         layout_properties=properties,

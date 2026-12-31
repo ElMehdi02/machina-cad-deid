@@ -380,6 +380,10 @@ with review_tab:
                     "Inspect the drawing using a trusted local CAD tool."
                 )
 
+
+        from studio_compare import render_comparison
+        render_comparison(result, make_preview)
+
 with evidence_tab:
     st.subheader("Historical benchmark evidence")
     st.caption("Frozen synthetic results from the project's tracked aggregate export, not from the files uploaded in Studio.")
