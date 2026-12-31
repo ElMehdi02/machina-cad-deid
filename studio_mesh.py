@@ -1,4 +1,3 @@
-
 import json
 import math
 import subprocess
@@ -211,14 +210,14 @@ def make_step_figure(mesh):
                 i=i,
                 j=j,
                 k=k,
-                color="#168F91",
+                color="#2dd4bf",
                 opacity=1.0,
                 flatshading=True,
                 hoverinfo="skip",
                 lighting=dict(
-                    ambient=0.45,
+                    ambient=0.55,
                     diffuse=0.85,
-                    specular=0.25,
+                    specular=0.35,
                     roughness=0.5,
                 ),
             )
@@ -226,11 +225,19 @@ def make_step_figure(mesh):
     )
 
     figure.update_layout(
-        template="plotly_white",
+        template="plotly_dark",
+        paper_bgcolor="#142335",
+        plot_bgcolor="#142335",
+        font=dict(color="#e2e8f0"),
         height=600,
         margin=dict(l=0, r=0, t=20, b=0),
         scene=dict(
             aspectmode="data",
+            bgcolor="#142335",
+            dragmode="orbit",
+            xaxis=dict(backgroundcolor="#101e2e", gridcolor="#3d5369", showbackground=True, zerolinecolor="#64748b"),
+            yaxis=dict(backgroundcolor="#101e2e", gridcolor="#3d5369", showbackground=True, zerolinecolor="#64748b"),
+            zaxis=dict(backgroundcolor="#101e2e", gridcolor="#3d5369", showbackground=True, zerolinecolor="#64748b"),
             xaxis_title="X (mm)",
             yaxis_title="Y (mm)",
             zaxis_title="Z (mm)",

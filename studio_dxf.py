@@ -75,7 +75,7 @@ def render_worker(input_path, output_path, info_path):
     ctx = RenderContext(doc)
 
     properties = LayoutProperties.from_layout(msp)
-    properties.set_colors("#ffffff")
+    properties.set_colors("#142335")
 
     backend = MatplotlibBackend(ax)
 
@@ -96,7 +96,7 @@ def render_worker(input_path, output_path, info_path):
     fig.savefig(
         output_path,
         dpi=140,
-        facecolor="white",
+        facecolor="#142335",
         bbox_inches=None,
     )
 
@@ -203,12 +203,13 @@ def make_dxf_figure(preview: DXFPreview):
     )
 
     fig.update_layout(
-        template="plotly_white",
+        template="plotly_dark",
+        paper_bgcolor="#142335",
+        plot_bgcolor="#142335",
+        font=dict(color="#e2e8f0"),
         height=600,
         margin=dict(l=0, r=0, t=10, b=0),
         dragmode="pan",
-        paper_bgcolor="white",
-        plot_bgcolor="white",
         showlegend=False,
     )
 

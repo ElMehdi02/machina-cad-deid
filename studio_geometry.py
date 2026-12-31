@@ -128,7 +128,7 @@ def make_dimensions_chart(metrics):
             name="Original",
             x=axes,
             y=original,
-            marker_color="#64748b",
+            marker_color="#94a3b8",
             text=original,
             textposition="auto",
             hovertemplate="%{y:.6f} mm<extra></extra>",
@@ -140,7 +140,7 @@ def make_dimensions_chart(metrics):
             name="De-identified",
             x=axes,
             y=processed,
-            marker_color="#0d9488",
+            marker_color="#2dd4bf",
             text=processed,
             textposition="auto",
             hovertemplate="%{y:.6f} mm<extra></extra>",
@@ -148,8 +148,12 @@ def make_dimensions_chart(metrics):
     )
 
     figure.update_layout(
-        template="plotly_white",
+        template="plotly_dark",
+        paper_bgcolor="#142335",
+        plot_bgcolor="#142335",
+        font=dict(color="#e2e8f0"),
         barmode="group",
+        yaxis=dict(gridcolor="#334155", zerolinecolor="#64748b"),
         height=350,
         margin=dict(l=20, r=20, t=30, b=20),
         xaxis_title="Bounding box axis",
