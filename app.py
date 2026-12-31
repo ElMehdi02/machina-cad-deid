@@ -244,27 +244,141 @@ with review_tab:
                                    type="primary", key=f"bundle_{result.run_id}")
             elif result.artifacts:
                 st.caption("Acknowledge the review requirement to enable artifact downloads.")
+        step_preview_item = None
+        dxf_preview_item = None
         with dl2:
             st.subheader("Inspect a review artifact")
             if result.artifacts:
                 paths = {a.path: a for a in result.artifacts}
                 chosen = st.selectbox("Pseudonymous output", list(paths), key=f"select_{result.run_id}")
                 item = paths[chosen]
-                if st.checkbox("Render a local PDF/image preview", key=f"preview_{result.run_id}"):
-                    try:
-                        preview = make_preview(chosen, item.content)
-                        if preview is not None:
-                            st.image(preview, caption="Processed output preview; not an audit or release approval.")
-                        else:
-                            st.caption("No preview for this file. Inspect CAD and ZIP outputs using trusted local tools.")
-                    except Exception:
-                        st.warning("Preview could not be rendered. Inspect the artifact locally.")
+                if Path(chosen).suffix.lower() in {".step", ".stp"}:
+                    if st.checkbox(
+                        "Render interactive 3D STEP preview",
+                        key=f"step_preview_{result.run_id}_{chosen}",
+                    ):
+                        step_preview_item = item
+                elif Path(chosen).suffix.lower() == ".dxf":
+                    if st.checkbox(
+                        "Render interactive 2D DXF preview",
+                        key=f"dxf_preview_{result.run_id}_{chosen}",
+                    ):
+                        dxf_preview_item = item
+                else:
+                    if st.checkbox("Render a local PDF/image preview", key=f"preview_{result.run_id}"):
+                        try:
+                            preview = make_preview(chosen, item.content)
+                            if preview is not None:
+                                st.image(preview, caption="Processed output preview; not an audit or release approval.")
+                            else:
+                                st.caption("No preview for this file. Inspect CAD and ZIP outputs using trusted local tools.")
+                        except Exception:
+                            st.warning("Preview could not be rendered. Inspect the artifact locally.")
                 if ack:
                     st.download_button("Download selected review artifact", item.content,
                                        file_name=Path(item.path).name, mime="application/octet-stream",
                                        key=f"artifact_{result.run_id}")
             else:
                 st.caption("No artifact available for inspection.")
+
+
+        if step_preview_item is not None:
+            st.divider()
+            st.subheader("Interactive 3D CAD viewer")
+            st.caption(
+                "Private visualization of a processed STEP artifact. "
+                "The mesh is approximate and is not release approval."
+            )
+
+            try:
+                from studio_mesh import build_step_mesh, make_step_figure
+
+                with st.spinner("Generating STEP visualization..."):
+                    mesh = build_step_mesh(step_preview_item.content)
+                    figure = make_step_figure(mesh)
+
+                c1, c2 = st.columns(2)
+
+                c1.metric("Mesh vertices", f"{len(mesh['vertices']):,}")
+                c2.metric("Mesh triangles", f"{len(mesh['triangles']):,}")
+
+                st.plotly_chart(
+                    figure,
+                    width="stretch",
+                    theme=None,
+                    config={
+                        "displaylogo": False,
+                        "scrollZoom": True,
+                        "modeBarButtonsToRemove": ["toImage"],
+                    },
+                )
+
+                st.caption("Drag to rotate. Scroll to zoom.")
+
+            except Exception:
+                st.warning(
+                    "The 3D preview could not be generated. "
+                    "Inspect the STEP artifact using FreeCAD."
+                )
+
+
+        if dxf_preview_item is not None:
+            st.divider()
+            st.subheader("Interactive 2D CAD viewer")
+
+            st.caption(
+                "Private preview of the processed DXF drawing. "
+                "Only supported modelspace entities are displayed."
+            )
+
+            try:
+                from studio_dxf import build_dxf_preview, make_dxf_figure
+
+                with st.spinner("Rendering DXF drawing..."):
+                    preview = build_dxf_preview(
+                        dxf_preview_item.content
+                    )
+                    figure = make_dxf_figure(preview)
+
+                c1, c2 = st.columns(2)
+
+                c1.metric(
+                    "Eligible entities",
+                    preview.eligible,
+                )
+
+                c2.metric(
+                    "Excluded entities",
+                    preview.skipped,
+                )
+
+                if preview.skipped:
+                    st.warning(
+                        "Some drawing entities are not supported "
+                        "by this preview."
+                    )
+
+                st.plotly_chart(
+                    figure,
+                    width="stretch",
+                    theme=None,
+                    config={
+                        "scrollZoom": True,
+                        "displaylogo": False,
+                        "modeBarButtonsToRemove": ["toImage"],
+                    },
+                )
+
+                st.caption(
+                    "Drag to pan. Scroll to zoom. "
+                    "Visual inspection does not replace privacy auditing."
+                )
+
+            except Exception:
+                st.warning(
+                    "The DXF preview could not be generated. "
+                    "Inspect the drawing using a trusted local CAD tool."
+                )
 
 with evidence_tab:
     st.subheader("Historical benchmark evidence")
