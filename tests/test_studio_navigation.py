@@ -75,7 +75,8 @@ def test_review_result_survives_navigation_and_clear():
 
     test.session_state["studio_result"] = result
 
-    test.radio(key="studio_page").set_value("Review results").run()
+    test.run()
+    next(b for b in test.button if b.label == "Next: review results").click().run()
 
     assert not test.exception
     assert test.session_state["studio_result"].run_id == result.run_id
@@ -83,15 +84,28 @@ def test_review_result_survives_navigation_and_clear():
 
     test.checkbox(key=f"ack_{result.run_id}").check().run()
 
-    test.radio(key="studio_page").set_value("CAD inspection").run()
+    next(b for b in test.button if b.label == "Next: inspect artifacts").click().run()
 
     assert not test.exception
     assert test.session_state["studio_result"].run_id == result.run_id
     assert not test.checkbox(
         key=f"inspection_ack_{result.run_id}"
     ).value
+    next(b for b in test.button if b.label == "Back to review results").click().run()
+    assert test.radio(key="studio_page").value == "Review results"
 
     test.button(key="studio_clear_session").click().run()
 
     assert not test.exception
     assert test.session_state["studio_result"] is None
+
+def test_guided_start_and_empty_review():
+    test = AppTest.from_file(str(APP), default_timeout=30).run()
+    assert next(b for b in test.button if b.label == "Next: review results").disabled
+    test.radio(key="studio_page").set_value("Overview").run()
+    next(b for b in test.button if b.label == "Start: process files").click().run()
+    assert test.radio(key="studio_page").value == "Process files"
+    test.radio(key="studio_page").set_value("Review results").run()
+    next(b for b in test.button if b.label == "Go to process files").click().run()
+    assert test.radio(key="studio_page").value == "Process files"
+    assert not test.exception

@@ -47,6 +47,8 @@ def clear_session():
     st.session_state.studio_feedback = ""
     st.session_state.studio_epoch += 1
 
+def go_to_page(page: str) -> None:
+    st.session_state.studio_page = page
 
 with st.sidebar:
     st.header("Workspace")
@@ -126,8 +128,11 @@ if studio_page == "Overview":
         "Select Process files to run de-identification. "
         "Use Review results and CAD inspection to examine outputs."
     )
+    st.info("Steps: 1. Process files. 2. Review findings. 3. Inspect and compare artifacts. 4. Return to Review results for private downloads.")
+    st.button("Start: process files", on_click=go_to_page, args=("Process files",), type="primary")
 
 if studio_page == "Process files":
+    st.info("Step 1: Choose files, select a key, confirm permission, then run de-identification. After the run, continue to Review results.")
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.subheader("Upload engineering files")
@@ -188,6 +193,7 @@ if studio_page == "Process files":
             except Exception:
                 st.error("Processing failed. No new review bundle was retained.")
         st.caption("Temporary raw files are cleaned up when the run returns. Output artifacts remain in browser-session memory until cleared or the session ends.")
+        st.button("Next: review results", on_click=go_to_page, args=("Review results",), disabled=st.session_state.studio_result is None)
 
 
 def artifact_rows(result: RunResult):
@@ -231,10 +237,12 @@ def make_preview(path: str, data: bytes) -> bytes | None:
 
 
 if studio_page == "Review results":
+    st.info("Step 2: Check findings, exceptions and the file-level review. Inspect artifacts next; private downloads are below.")
     result = st.session_state.studio_result
     if result is None:
         st.subheader("Review a processing run")
         st.info("No run in this session yet. Upload files and run de-identification first.")
+        st.button("Go to process files", on_click=go_to_page, args=("Process files",))
     else:
         report = result.report
         records = report["processed"] + report["review_required"]
@@ -309,11 +317,15 @@ if studio_page == "Review results":
                                    type="primary", key=f"bundle_{result.run_id}")
             elif result.artifacts:
                 st.caption("Acknowledge the review requirement to enable artifact downloads.")
+        st.button("Next: inspect artifacts", on_click=go_to_page, args=("CAD inspection",))
 if studio_page == "CAD inspection":
+    st.info("Step 3: Select an output to inspect and compare files as needed. Return to Review results for private downloads.")
+    st.button("Back to review results", on_click=go_to_page, args=("Review results",))
     result = st.session_state.studio_result
 
     if result is None:
         st.info("No run in this session yet. Process files first.")
+        st.button("Go to process files", on_click=go_to_page, args=("Process files",))
 
     else:
         ack = st.checkbox(
