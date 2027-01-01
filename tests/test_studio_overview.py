@@ -109,7 +109,7 @@ def test_valid_benchmark(tmp_path, mock_streamlit):
         ("Holdout precision", "99.55%"),
         ("Holdout recall", "97.56%"),
         ("Holdout F1 score", "98.54%"),
-        ("Processing mode", "Local"),
+        ("Processing mode", "Hosted"),
     ]
 
     for column, (label, value) in zip(columns, expected):

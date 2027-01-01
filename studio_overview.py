@@ -87,8 +87,8 @@ def render_overview(benchmark_path):
 
     c4.metric(
         "Processing mode",
-        "Local",
-        help="Processing runs on the local Studio server.",
+        "Hosted",
+        help="Processing runs on Streamlit Community Cloud.",
     )
 
     st.caption(

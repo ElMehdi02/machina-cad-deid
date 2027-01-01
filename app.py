@@ -29,6 +29,7 @@ from studio_theme import apply_theme, render_hero
 
 
 apply_theme()
+st.warning("Public hosted demo: uploads are sent to and processed on Streamlit Community Cloud, not on your device. Use only synthetic, non-sensitive files. This prototype has no authentication or secure-erasure guarantee.")
 
 if "studio_epoch" not in st.session_state:
     st.session_state.studio_epoch = 0
@@ -71,7 +72,7 @@ with st.sidebar:
     if st.session_state.studio_result is None:
         st.info("No run in this session yet.")
     else:
-        st.caption("A processing run is available for private review.")
+        st.caption("A processing run is available for review.")
     st.button(
         "Clear session",
         on_click=clear_session,
@@ -80,7 +81,7 @@ with st.sidebar:
         help="Discard the current review bundle and clear upload selections.",
     )
 
-    st.success("Local processing · review required")
+    st.warning("Hosted demo - synthetic data only")
 
     freecad_cmd = find_freecad()
 
@@ -110,7 +111,7 @@ with st.sidebar:
         )
 
         st.caption(
-            "Closing the server is recommended when working with sensitive files."
+            "Use only synthetic, non-sensitive files in this hosted demo."
         )
 
 
@@ -123,7 +124,7 @@ st.warning("Manual review is mandatory. Successful processing, no pattern matche
 if studio_page == "Overview":
     render_overview(BENCHMARKS)
 
-    st.subheader("Start a private review")
+    st.subheader("Start a demo review")
     st.write(
         "Select Process files to run de-identification. "
         "Use Review results and CAD inspection to examine outputs."
@@ -141,7 +142,7 @@ if studio_page == "Process files":
         )
         st.caption("PDF, DXF, PNG, JPEG, ZIP, STEP and STP. Native SolidWorks and Inventor files are not supported.")
         uploads = st.file_uploader(
-            "Choose files for a private local run", type=[x[1:] for x in EXTENSIONS],
+            "Choose synthetic, non-sensitive files for this hosted demo", type=[x[1:] for x in EXTENSIONS],
             accept_multiple_files=True, key=f"studio_uploads_{st.session_state.studio_epoch}",
         )
         selected = len(uploads or [])
@@ -164,12 +165,12 @@ if studio_page == "Process files":
         if key_mode == KEY_PROJECT:
             st.caption("Same existing project key supports consistent pseudonyms for identical detected values across runs.")
             if not PROJECT_KEY.is_file():
-                st.error("Existing key not found. Choose a one-time key for synthetic testing, or configure the project key locally.")
+                st.error("Existing key not found. Choose a one-time key for synthetic testing.")
         else:
             st.info("A random private key is generated for this run only. Pseudonyms will differ between runs.")
         if uploads and any(Path(item.name).suffix.lower() in {".step", ".stp"} for item in uploads):
             st.caption("STEP files use the current FreeCAD validation workflow and remain review-only, regardless of the result.")
-        confirmed = st.checkbox("I have permission to process these files locally.", key=f"permission_{st.session_state.studio_epoch}")
+        confirmed = st.checkbox("I have permission to process these synthetic, non-sensitive files on Streamlit Community Cloud.", key=f"permission_{st.session_state.studio_epoch}")
         blocked = (not uploads or too_large or not confirmed
                    or (key_mode == KEY_PROJECT and not PROJECT_KEY.is_file()))
         if st.button("Run de-identification", type="primary", disabled=blocked):
@@ -355,7 +356,7 @@ if studio_page == "CAD inspection":
                     ):
                         dxf_preview_item = item
                 else:
-                    if st.checkbox("Render a local PDF/image preview", key=f"preview_{result.run_id}"):
+                    if st.checkbox("Render a PDF/image preview", key=f"preview_{result.run_id}"):
                         try:
                             preview = make_preview(chosen, item.content)
                             if preview is not None:
@@ -516,7 +517,7 @@ if studio_page == "Guide":
 - Native SolidWorks and Inventor, complete assembly-reference rewriting, BOMs and arbitrary nested archives are not supported.
 - STEP metric agreement does not establish identical geometry or connectivity.
 - Preview supports images, first-page PDFs, interactive STEP and DXF visualization, and private before-and-after comparison. Visual previews do not establish privacy or geometric equivalence.
-- This is a local single-user prototype. It has no authentication, durable job queue, secure-erasure guarantee or public deployment configuration.
+- This is a hosted single-user prototype. It has no authentication, durable job queue, secure-erasure guarantee and is not suitable for sensitive data.
 - Use only trusted, authorized files. The UI imposes batch limits but does not provide a sandbox for untrusted file parsers or cap every intermediate operation.
 """)
-    st.info("The original full Machina challenge and official scoring are not part of this local Studio run.")
+    st.info("The original full Machina challenge and official scoring are not part of this hosted demo.")
