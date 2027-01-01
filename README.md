@@ -17,6 +17,7 @@ Machina CAD De-ID is a local Python research prototype that reduces the exposure
 - [Problem and objectives](#problem-and-objectives)
 - [Supported formats](#supported-formats)
 - [System architecture](#system-architecture)
+- [Local CAD De-ID Studio](#local-cad-de-id-studio)
 - [Installation](#installation)
 - [Usage and output interpretation](#usage-and-output-interpretation)
 - [Technical methodology](#technical-methodology)
@@ -153,13 +154,105 @@ Do not display, share, or commit the key. The same key is necessary when consist
 python -m pytest tests/ -q --disable-warnings
 ```
 
-Recorded full-suite result on 2026-12-31:
+Earlier full-suite result on 2026-12-31:
 
 ```text
 180 passed, 67 warnings in 1.96s
 ```
 
+Updated validation on January 1, 2027 (Python 3.12.16):
+
+```text
+291 passed, 85 warnings in 3.98s
+No broken requirements found.
+```
+
 The test suite covers detection, pseudonymization, filename handling, document and archive processing, independent privacy auditing, STEP inspection and sanitization, FreeCAD-related validation and integration. The warnings were non-failing in the recorded run and have not all been resolved. Run the suite in your own environment to verify the current result.
+
+## Local CAD De-ID Studio
+
+Machina CAD De-ID Studio is a local engineering review
+workspace built with Streamlit, Plotly and FreeCAD.
+
+### Workspace
+
+| Section | Function |
+| --- | --- |
+| Overview | Project introduction and benchmark evidence |
+| Process files | Local file processing |
+| Review results | Privacy audit and private downloads |
+| CAD inspection | Interactive CAD comparison |
+| Benchmark evidence | Historical evaluation results |
+| Guide | Usage and review instructions |
+
+### Launch the Studio
+
+The updated Studio was tested on macOS ARM64 with
+Python 3.12.16 and Streamlit 1.69.0.
+
+```bash
+python3.12 -m venv .venv-app
+source .venv-app/bin/activate
+python -m pip install -r requirements-app.txt
+python -m pip install -r requirements-visualization.txt
+python -m pip check
+python -m streamlit run app.py --server.address 127.0.0.1
+```
+
+Open http://127.0.0.1:8501 in your browser.
+FreeCAD and Tesseract are separate runtime dependencies.
+
+### Visualization features
+
+- Interactive 3D STEP models with rotation and zoom.
+- DXF engineering drawing previews.
+- Original and de-identified side-by-side comparisons.
+- Volume, surface area and solid count measurements.
+- Bounding-box dimensional comparison.
+- Independent privacy auditing.
+- Private review downloads.
+
+STEP previews use tessellated meshes. Geometry metrics
+are independently measured from imported FreeCAD solids.
+
+Original files are explicitly selected for comparison.
+Pairing is not automatically verified.
+
+### Review workflow
+
+1. Upload authorized engineering files.
+2. Select a pseudonymization key policy.
+3. Run local de-identification.
+4. Inspect processing and privacy results.
+5. Open CAD inspection.
+6. Select the corresponding original file.
+7. Render the comparison and inspect available metrics.
+8. Download private review artifacts when needed.
+9. Clear the session.
+
+### Studio validation
+
+Recorded on January 1, 2027:
+
+| Validation | Result |
+| --- | ---: |
+| Automated tests | 291/291 passed |
+| STEP processing and figure construction | 6/6 passed |
+| Modified geometry comparisons | 2/2 correctly rejected |
+| Dependency compatibility | No broken requirements |
+
+The six synthetic model types were box, bracket,
+cylinder, drilled block, sphere and multiple solids.
+
+Negative controls tested an altered box and a model
+with a removed solid. Both were correctly rejected.
+
+These additional synthetic checks are separate from
+the automated pytest count and historical benchmarks.
+
+Matching geometry measurements do not prove complete
+geometric equivalence or privacy. Manual review remains
+mandatory for every produced artifact.
 
 ## Usage and output interpretation
 
@@ -530,6 +623,15 @@ Review the public aggregate files before publishing. GitHub Pages uses the repos
 
 ```text
 machina-cad-deid/
+├── app.py                          # Streamlit Studio
+├── studio_backend.py               # Processing adapter
+├── studio_mesh.py                  # STEP visualization
+├── studio_dxf.py                   # DXF previews
+├── studio_compare.py               # Visual comparison
+├── studio_geometry.py              # Geometry dashboard
+├── studio_theme.py                 # Workspace styling
+├── studio_overview.py              # Benchmark overview
+├── requirements-app.txt
 ├── src/
 │   ├── main.py
 │   ├── detector.py
