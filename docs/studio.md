@@ -99,3 +99,15 @@ The additional STEP checks cover six synthetic model
 types and two intentionally modified geometry pairs.
 They do not establish industrial generalization or
 automatic release approval.
+
+### Reproduce the synthetic geometry checks
+
+From the repository root, set up and activate the Python environment described in the README and make FreeCAD's command-line executable available. Then run:
+
+```sh
+python -m benchmarks.geometry_benchmark
+```
+
+The benchmark generates synthetic fixtures in a temporary directory, processes each model and compares geometry. It writes a timestamped JSON result in `benchmarks/results/`. The six models are box, cylinder, sphere, drilled block, bracket and multiple solids. A successful run reports `MATCH` for metrics and topology and `PASS` for each model.
+
+The two negative controls change box dimensions and remove a solid. They should report `FAILED` and `Correctly rejected: True`; an error or an unavailable FreeCAD runtime does not demonstrate a successful rejection. The command checks geometry processing, not the Studio's visual comparison. Matching metrics or a rendered comparison does not prove complete geometry equivalence or privacy; STEP artifacts still require review.

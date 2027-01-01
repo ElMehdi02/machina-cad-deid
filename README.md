@@ -174,6 +174,25 @@ The test suite covers detection, pseudonymization, filename handling, document a
 Machina CAD De-ID Studio is a local engineering review
 workspace built with Streamlit, Plotly and FreeCAD.
 
+See the [Studio guide](docs/studio.md) for setup, usage, and validation.
+
+### Studio screenshots
+
+The following views show a synthetic review workflow.
+
+![Studio overview](docs/screenshots/01_overview.png)
+
+![Process files](docs/screenshots/02_processing.png)
+
+![Review results](docs/screenshots/03_review_results.png)
+
+![STEP comparison](docs/screenshots/04_step_comparison.png)
+
+![Geometry validation](docs/screenshots/05_geometry_validation.png)
+
+![DXF comparison](docs/screenshots/06_dxf_comparison.png)
+
+
 ### Workspace
 
 | Section | Function |
