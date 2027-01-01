@@ -193,7 +193,7 @@ with open({str(output_path)!r}, "w", encoding="utf-8") as target:
         return validate_mesh(mesh)
 
 
-def make_step_figure(mesh):
+def make_step_figure(mesh, color="#2dd4bf", height=600):
     """Create an interactive, proportional CAD visualization."""
 
     validate_mesh(mesh)
@@ -210,7 +210,7 @@ def make_step_figure(mesh):
                 i=i,
                 j=j,
                 k=k,
-                color="#2dd4bf",
+                color=color,
                 opacity=1.0,
                 flatshading=True,
                 hoverinfo="skip",
@@ -229,8 +229,8 @@ def make_step_figure(mesh):
         paper_bgcolor="#142335",
         plot_bgcolor="#142335",
         font=dict(color="#e2e8f0"),
-        height=600,
-        margin=dict(l=0, r=0, t=20, b=0),
+        height=height,
+        margin=dict(l=12, r=12, t=20, b=12),
         scene=dict(
             aspectmode="data",
             bgcolor="#142335",
@@ -242,7 +242,8 @@ def make_step_figure(mesh):
             yaxis_title="Y (mm)",
             zaxis_title="Z (mm)",
             camera=dict(
-                eye=dict(x=1.5, y=1.5, z=1.2)
+                eye=dict(x=2.8, y=2.8, z=2.1),
+                projection=dict(type="perspective")
             ),
         ),
     )

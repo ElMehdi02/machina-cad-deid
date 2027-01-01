@@ -36,7 +36,7 @@ def file_kind(path):
     )
 
 
-def render_visual(kind, data, preview_function, key):
+def render_visual(kind, data, preview_function, key, color="#2dd4bf"):
 
     config = {
         "scrollZoom": True,
@@ -52,8 +52,7 @@ def render_visual(kind, data, preview_function, key):
 
         mesh = build_step_mesh(data)
 
-        figure = make_step_figure(mesh)
-        figure.update_layout(height=420)
+        figure = make_step_figure(mesh, color=color, height=420)
 
         st.plotly_chart(
             figure,
@@ -198,6 +197,7 @@ def render_comparison(result, preview_function):
                         original.getvalue(),
                         preview_function,
                         f"{scope}_before_chart",
+                        color="#94a9c2",
                     )
 
             except Exception:
