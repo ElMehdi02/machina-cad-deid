@@ -29,8 +29,6 @@ from studio_theme import apply_theme, render_hero
 
 
 apply_theme()
-render_hero()
-render_overview(BENCHMARKS)
 
 if "studio_epoch" not in st.session_state:
     st.session_state.studio_epoch = 0
@@ -52,30 +50,90 @@ def clear_session():
 
 with st.sidebar:
     st.header("Workspace")
-    st.success("Local processing · review required")
-    st.caption(f"Python {sys.version.split()[0]} · Streamlit {st.__version__}")
-    freecad_cmd = find_freecad()
-    st.write("FreeCAD command")
-    st.caption("Detected" if freecad_cmd else "Not detected; STEP validation may fail or be unavailable.")
-    if PROJECT_KEY.is_file():
-        st.caption("Existing project key found. Its value is never shown.")
-    else:
-        st.caption("No existing project key found. Use a one-time key for synthetic testing.")
+    studio_page = st.radio(
+        "Workspace navigation",
+        [
+            "Overview",
+            "Process files",
+            "Review results",
+            "CAD inspection",
+            "Benchmark evidence",
+            "Guide",
+        ],
+        index=1,
+        key="studio_page",
+        label_visibility="collapsed",
+    )
     st.divider()
-    st.write("Batch limits")
-    st.caption("20 files · 64 MiB per file · 128 MiB total. ZIP limits also apply.")
-    st.button("Clear session", on_click=clear_session, help="Discard the current review bundle and clear the upload selection.")
-    st.caption("Closing the server is recommended when working with sensitive files.")
+
+    if st.session_state.studio_result is None:
+        st.info("No run in this session yet.")
+    else:
+        st.caption("A processing run is available for private review.")
+    st.button(
+        "Clear session",
+        on_click=clear_session,
+        key="studio_clear_session",
+        width="stretch",
+        help="Discard the current review bundle and clear upload selections.",
+    )
+
+    st.success("Local processing · review required")
+
+    freecad_cmd = find_freecad()
+
+    with st.expander("Environment and limits", expanded=False):
+
+        st.caption(
+            f"Python {sys.version.split()[0]} · "
+            f"Streamlit {st.__version__}"
+        )
+
+        st.write("FreeCAD command")
+        st.caption(
+            "Detected" if freecad_cmd
+            else "Not detected; STEP validation may be unavailable."
+        )
+
+        if PROJECT_KEY.is_file():
+            st.caption("Existing project key found. Its value is never shown.")
+        else:
+            st.caption("No project key found. Use a one-time key.")
+
+        st.divider()
+        st.write("Batch limits")
+        st.caption(
+            "20 files · 64 MiB per file · 128 MiB total. "
+            "ZIP limits also apply."
+        )
+
+        st.caption(
+            "Closing the server is recommended when working with sensitive files."
+        )
+
+
+if studio_page == "Overview":
+    render_hero()
+else:
+    st.title(studio_page)
 
 st.warning("Manual review is mandatory. Successful processing, no pattern matches and matching geometry are not release approval.", icon="⚠️")
-process_tab, review_tab, evidence_tab, guide_tab = st.tabs([
-    "Process files", "Review results", "Benchmark evidence", "Guide"
-])
+if studio_page == "Overview":
+    render_overview(BENCHMARKS)
 
-with process_tab:
+    st.subheader("Start a private review")
+    st.write(
+        "Select Process files to run de-identification. "
+        "Use Review results and CAD inspection to examine outputs."
+    )
+
+if studio_page == "Process files":
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.subheader("Upload engineering files")
+        st.caption(
+            "Changing sections clears unprocessed upload selections."
+        )
         st.caption("PDF, DXF, PNG, JPEG, ZIP, STEP and STP. Native SolidWorks and Inventor files are not supported.")
         uploads = st.file_uploader(
             "Choose files for a private local run", type=[x[1:] for x in EXTENSIONS],
@@ -172,7 +230,7 @@ def make_preview(path: str, data: bytes) -> bytes | None:
     return None
 
 
-with review_tab:
+if studio_page == "Review results":
     result = st.session_state.studio_result
     if result is None:
         st.subheader("Review a processing run")
@@ -200,7 +258,29 @@ with review_tab:
         st.caption(f"Input: {mib(result.input_bytes)} · output artifacts: {mib(result.output_bytes)}. Sizes are descriptive, not a preservation metric.")
         if records:
             st.subheader("File-level review")
-            st.dataframe(artifact_rows(result), hide_index=True)
+            st.dataframe(
+                artifact_rows(result),
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "Output file": st.column_config.TextColumn(
+                        "Output file",
+                        width="medium",
+                    ),
+                    "Format": st.column_config.TextColumn(
+                        "Format",
+                        width="small",
+                    ),
+                    "Replacements": st.column_config.NumberColumn(
+                        "Replacements",
+                        width="small",
+                    ),
+                    "Privacy audit": st.column_config.TextColumn(
+                        "Privacy audit",
+                        width="medium",
+                    ),
+                },
+            )
             counts = {}
             for row in records:
                 for category, count in row["privacy_categories"].items():
@@ -215,8 +295,7 @@ with review_tab:
             st.subheader("Exceptions")
             st.dataframe(report["failed"] + report["unsupported"], hide_index=True)
         st.divider()
-        dl1, dl2 = st.columns([3, 2])
-        with dl1:
+        with st.container():
             st.subheader("Private review downloads")
             st.caption("The report contains status and counts, not original identifiers. The output bundle may still contain sensitive information.")
             st.download_button("Download processing report (JSON)", result.report_bytes,
@@ -230,9 +309,22 @@ with review_tab:
                                    type="primary", key=f"bundle_{result.run_id}")
             elif result.artifacts:
                 st.caption("Acknowledge the review requirement to enable artifact downloads.")
+if studio_page == "CAD inspection":
+    result = st.session_state.studio_result
+
+    if result is None:
+        st.info("No run in this session yet. Process files first.")
+
+    else:
+        ack = st.checkbox(
+            "I understand these artifacts require manual review and must remain private.",
+            key=f"inspection_ack_{result.run_id}",
+        )
+
         step_preview_item = None
         dxf_preview_item = None
-        with dl2:
+
+        with st.container():
             st.subheader("Inspect a review artifact")
             if result.artifacts:
                 paths = {a.path: a for a in result.artifacts}
@@ -370,7 +462,7 @@ with review_tab:
         from studio_compare import render_comparison
         render_comparison(result, make_preview)
 
-with evidence_tab:
+if studio_page == "Benchmark evidence":
     st.subheader("Historical benchmark evidence")
     st.caption("Frozen synthetic results from the project's tracked aggregate export, not from the files uploaded in Studio.")
     try:
@@ -397,7 +489,7 @@ with evidence_tab:
         st.info("The historical aggregate export is unavailable or has an incompatible schema. The processing pipeline remains available.")
     st.link_button("Open benchmark explorer (website)", DASHBOARD)
 
-with guide_tab:
+if studio_page == "Guide":
     st.subheader("Review workflow")
     st.markdown("""
 1. Select supported files that you are authorized to process. Begin with synthetic examples.

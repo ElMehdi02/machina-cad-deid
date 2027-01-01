@@ -127,7 +127,24 @@ def apply_theme():
 
         }
 
-        </style>
+
+        [data-testid="stSidebar"] [data-testid="stRadio"] label {
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            transition: background-color 0.15s ease;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {
+            background: #1b2d41;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
+            background: #163b40;
+            border-color: #28736f;
+        }
+
+</style>
         """,
         unsafe_allow_html=True,
     )
