@@ -761,4 +761,3 @@ External uploads are disabled. Use the local Studio for your own files.
 - Public access was verified in a private browser session.
 
 This is a research prototype, not a security-certified production application.
-
