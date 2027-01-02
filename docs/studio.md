@@ -111,3 +111,25 @@ python -m benchmarks.geometry_benchmark
 The benchmark generates synthetic fixtures in a temporary directory, processes each model and compares geometry. It writes a timestamped JSON result in `benchmarks/results/`. The six models are box, cylinder, sphere, drilled block, bracket and multiple solids. A successful run reports `MATCH` for metrics and topology and `PASS` for each model.
 
 The two negative controls change box dimensions and remove a solid. They should report `FAILED` and `Correctly rejected: True`; an error or an unavailable FreeCAD runtime does not demonstrate a successful rejection. The command checks geometry processing, not the Studio's visual comparison. Matching metrics or a rendered comparison does not prove complete geometry equivalence or privacy; STEP artifacts still require review.
+
+
+### Final local Studio validation — January 2, 2027
+
+Validation performed on macOS using Python 3.12.16.
+
+| Check | Result |
+| --- | --- |
+| Automated tests | 292 passed, 0 failed |
+| Test execution time | 4.22 seconds |
+| Warnings | 85 |
+| Dependency compatibility | No broken requirements found |
+| Synthetic CAD positive controls (previously recorded) | 6/6 passed |
+| Synthetic CAD negative controls (previously recorded) | 2/2 expected rejections |
+
+The final automated test run was performed on commit `acbac41`.
+
+These results support the functionality of the research prototype.
+They do not establish complete geometry equivalence, guaranteed
+de-identification, industrial generalization, or security certification.
+
+Historical benchmark results remain unchanged.

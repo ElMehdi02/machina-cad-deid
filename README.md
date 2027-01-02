@@ -723,3 +723,25 @@ The priority is evidence-driven extension without compromising the frozen v3.1 b
 ## License
 
 See [LICENSE](LICENSE) for repository licensing terms. The bundled Plotly.js runtime is accompanied by its [license](docs/assets/plotly-LICENSE.txt). Third-party dependencies retain their applicable licenses.
+
+
+### Final local Studio validation — January 2, 2027
+
+Validation performed on macOS using Python 3.12.16.
+
+| Check | Result |
+| --- | --- |
+| Automated tests | 292 passed, 0 failed |
+| Test execution time | 4.22 seconds |
+| Warnings | 85 |
+| Dependency compatibility | No broken requirements found |
+| Synthetic CAD positive controls (previously recorded) | 6/6 passed |
+| Synthetic CAD negative controls (previously recorded) | 2/2 expected rejections |
+
+The final automated test run was performed on commit `acbac41`.
+
+These results support the functionality of the research prototype.
+They do not establish complete geometry equivalence, guaranteed
+de-identification, industrial generalization, or security certification.
+
+Historical benchmark results remain unchanged.
