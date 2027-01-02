@@ -94,5 +94,5 @@ def render_overview(benchmark_path):
     st.caption(
         "Frozen synthetic benchmark results. "
         "These metrics do not establish the privacy "
-        "or release readiness of newly uploaded files."
+        "or release readiness of new processing results."
     )

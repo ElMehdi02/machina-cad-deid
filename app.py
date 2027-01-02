@@ -1,4 +1,4 @@
-"""Machina CAD De-ID Studio — local-only Streamlit review application."""
+"""Machina CAD De-ID Studio — synthetic-only hosted review application."""
 from __future__ import annotations
 from studio_overview import render_overview
 
@@ -13,28 +13,28 @@ import streamlit as st
 
 from studio_backend import (
     EXTENSIONS, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, MIB,
-    RunResult, StudioError, Upload, find_freecad, load_project_key,
+    RunResult, StudioError, Upload, find_freecad,
     new_run_key, run_batch,
 )
 
 ROOT = Path(__file__).resolve().parent
-PROJECT_KEY = ROOT / "data" / "private" / "key.txt"
+from studio_demo_models import DEMO_MODELS, load_demo_model
 BENCHMARKS = ROOT / "docs" / "benchmark-data" / "benchmark_summary.json"
 DASHBOARD = "https://elmehdi02.github.io/machina-cad-deid/"
-KEY_PROJECT = "Existing project key (consistent across runs)"
-KEY_ONCE = "New key for this run only"
 
 st.set_page_config(page_title="Machina CAD De-ID Studio", page_icon="⬡", layout="wide")
 from studio_theme import apply_theme, render_hero
 
 
 apply_theme()
-st.warning("Public hosted demo: uploads are sent to and processed on Streamlit Community Cloud, not on your device. Use only synthetic, non-sensitive files. This prototype has no authentication or secure-erasure guarantee.")
+st.warning("Public hosted demo: only bundled synthetic models are processed on the server. External uploads are disabled. Use the local Studio for your own files.")
 
 if "studio_epoch" not in st.session_state:
     st.session_state.studio_epoch = 0
 if "studio_result" not in st.session_state:
     st.session_state.studio_result = None
+if "studio_demo_model" not in st.session_state:
+    st.session_state.studio_demo_model = None
 if "studio_feedback" not in st.session_state:
     st.session_state.studio_feedback = ""
 
@@ -44,6 +44,7 @@ def mib(n: int) -> str:
 
 
 def clear_session():
+    st.session_state.studio_demo_model = None
     st.session_state.studio_result = None
     st.session_state.studio_feedback = ""
     st.session_state.studio_epoch += 1
@@ -78,7 +79,7 @@ with st.sidebar:
         on_click=clear_session,
         key="studio_clear_session",
         width="stretch",
-        help="Discard the current review bundle and clear upload selections.",
+        help="Discard the current review bundle and clear model selections.",
     )
 
     st.warning("Hosted demo - synthetic data only")
@@ -98,16 +99,12 @@ with st.sidebar:
             else "Not detected; STEP validation may be unavailable."
         )
 
-        if PROJECT_KEY.is_file():
-            st.caption("Existing project key found. Its value is never shown.")
-        else:
-            st.caption("No project key found. Use a one-time key.")
+        st.caption("A new random key is used for each run.")
 
         st.divider()
-        st.write("Batch limits")
+        st.write("Demo limits")
         st.caption(
-            "20 files · 64 MiB per file · 128 MiB total. "
-            "ZIP limits also apply."
+            "One bundled synthetic STEP model per run."
         )
 
         st.caption(
@@ -129,72 +126,91 @@ if studio_page == "Overview":
         "Select Process files to run de-identification. "
         "Use Review results and CAD inspection to examine outputs."
     )
-    st.info("Steps: 1. Process files. 2. Review findings. 3. Inspect and compare artifacts. 4. Return to Review results for private downloads.")
+    st.info("Steps: 1. Process files. 2. Review findings. 3. Inspect and compare artifacts. 4. Return to Review results for review downloads.")
     st.button("Start: process files", on_click=go_to_page, args=("Process files",), type="primary")
 
 if studio_page == "Process files":
-    st.info("Step 1: Choose files, select a key, confirm permission, then run de-identification. After the run, continue to Review results.")
+    st.info("Step 1: Select a synthetic model and run de-identification.")
+
     left, right = st.columns([3, 2], gap="large")
+
     with left:
-        st.subheader("Upload engineering files")
+        st.subheader("Synthetic engineering models")
+
+        model = st.selectbox(
+            "Choose a built-in STEP model",
+            list(DEMO_MODELS),
+            index=None,
+            key=f"studio_demo_{st.session_state.studio_epoch}",
+        )
+
         st.caption(
-            "Changing sections clears unprocessed upload selections."
+            "These models are synthetic. External file uploads "
+            "are disabled in the hosted demo."
         )
-        st.caption("PDF, DXF, PNG, JPEG, ZIP, STEP and STP. Native SolidWorks and Inventor files are not supported.")
-        uploads = st.file_uploader(
-            "Choose synthetic, non-sensitive files for this hosted demo", type=[x[1:] for x in EXTENSIONS],
-            accept_multiple_files=True, key=f"studio_uploads_{st.session_state.studio_epoch}",
-        )
-        selected = len(uploads or [])
-        input_size = sum(item.size for item in (uploads or []))
-        a, b = st.columns(2)
-        a.metric("Selected files", selected)
-        b.metric("Batch size", mib(input_size))
-        if uploads:
-            st.caption("Original filenames are visible in the upload widget. Output names and reports are pseudonymous.")
-        too_large = (selected > MAX_FILES or input_size > MAX_TOTAL_BYTES
-                     or any(item.size > MAX_FILE_BYTES for item in (uploads or [])))
-        if too_large:
-            st.error("Your selection exceeds the Studio limits. Select a smaller batch.")
+
         if st.session_state.studio_feedback:
             st.success(st.session_state.studio_feedback)
+
     with right:
         st.subheader("Processing settings")
-        key_mode = st.radio("Pseudonymization key", [KEY_PROJECT, KEY_ONCE],
-                            index=0 if PROJECT_KEY.is_file() else 1)
-        if key_mode == KEY_PROJECT:
-            st.caption("Same existing project key supports consistent pseudonyms for identical detected values across runs.")
-            if not PROJECT_KEY.is_file():
-                st.error("Existing key not found. Choose a one-time key for synthetic testing.")
-        else:
-            st.info("A random private key is generated for this run only. Pseudonyms will differ between runs.")
-        if uploads and any(Path(item.name).suffix.lower() in {".step", ".stp"} for item in uploads):
-            st.caption("STEP files use the current FreeCAD validation workflow and remain review-only, regardless of the result.")
-        confirmed = st.checkbox("I have permission to process these synthetic, non-sensitive files on Streamlit Community Cloud.", key=f"permission_{st.session_state.studio_epoch}")
-        blocked = (not uploads or too_large or not confirmed
-                   or (key_mode == KEY_PROJECT and not PROJECT_KEY.is_file()))
-        if st.button("Run de-identification", type="primary", disabled=blocked):
-            # Never show a stale previous run if a new one fails.
+
+        st.info(
+            "A new random pseudonymization key is generated "
+            "for every run."
+        )
+
+        st.caption(
+            "STEP results remain review-only, even when "
+            "the configured geometry measurements match."
+        )
+
+        if st.button(
+            "Run de-identification",
+            type="primary",
+            disabled=model is None,
+        ):
             st.session_state.studio_result = None
+            st.session_state.studio_demo_model = None
             st.session_state.studio_feedback = ""
+
             try:
-                secret = load_project_key(PROJECT_KEY) if key_mode == KEY_PROJECT else new_run_key()
-                with st.spinner("Running the existing privacy and geometry pipeline…"):
-                    result = run_batch(tuple(Upload(item.name, item.getvalue()) for item in uploads),
-                                       secret, freecad_cmd=freecad_cmd)
+                filename, data = load_demo_model(model)
+
+                with st.spinner("Running the CAD pipeline..."):
+                    result = run_batch(
+                        (Upload(filename, data),),
+                        new_run_key(),
+                        freecad_cmd=freecad_cmd,
+                    )
+
                 st.session_state.studio_result = result
+                st.session_state.studio_demo_model = model
                 st.session_state.studio_feedback = (
-                    f"Run {result.run_id} finished. Open Review results to inspect the outcome. "
-                    "The upload selection has been cleared."
+                    f"Run {result.run_id} finished. "
+                    "Open Review results to inspect the outcome."
                 )
                 st.session_state.studio_epoch += 1
                 st.rerun()
+
             except StudioError as exc:
                 st.error(str(exc))
             except Exception:
-                st.error("Processing failed. No new review bundle was retained.")
-        st.caption("Temporary raw files are cleaned up when the run returns. Output artifacts remain in browser-session memory until cleared or the session ends.")
-        st.button("Next: review results", on_click=go_to_page, args=("Review results",), disabled=st.session_state.studio_result is None)
+                st.error(
+                    "Processing failed. No new review bundle was retained."
+                )
+
+        st.caption(
+            "Results are retained in the hosted server session "
+            "until cleared or the session ends."
+        )
+
+        st.button(
+            "Next: review results",
+            on_click=go_to_page,
+            args=("Review results",),
+            disabled=st.session_state.studio_result is None,
+        )
 
 
 def artifact_rows(result: RunResult):
@@ -238,11 +254,11 @@ def make_preview(path: str, data: bytes) -> bytes | None:
 
 
 if studio_page == "Review results":
-    st.info("Step 2: Check findings, exceptions and the file-level review. Inspect artifacts next; private downloads are below.")
+    st.info("Step 2: Check findings, exceptions and the file-level review. Inspect artifacts next; review downloads are below.")
     result = st.session_state.studio_result
     if result is None:
         st.subheader("Review a processing run")
-        st.info("No run in this session yet. Upload files and run de-identification first.")
+        st.info("No run in this session yet. Select a synthetic model and run de-identification first.")
         st.button("Go to process files", on_click=go_to_page, args=("Process files",))
     else:
         report = result.report
@@ -305,22 +321,22 @@ if studio_page == "Review results":
             st.dataframe(report["failed"] + report["unsupported"], hide_index=True)
         st.divider()
         with st.container():
-            st.subheader("Private review downloads")
+            st.subheader("Review downloads")
             st.caption("The report contains status and counts, not original identifiers. The output bundle may still contain sensitive information.")
             st.download_button("Download processing report (JSON)", result.report_bytes,
                                file_name="processing_report.json", mime="application/json",
                                key=f"report_{result.run_id}")
-            ack = st.checkbox("I understand these artifacts require manual review and must remain private.",
+            ack = st.checkbox("I understand these artifacts require manual review and are not release-approved.",
                               key=f"ack_{result.run_id}")
             if ack and result.artifacts:
-                st.download_button("Download private review bundle (ZIP)", result.bundle_bytes,
+                st.download_button("Download review bundle (ZIP)", result.bundle_bytes,
                                    file_name=f"machina_review_{result.run_id}.zip", mime="application/zip",
                                    type="primary", key=f"bundle_{result.run_id}")
             elif result.artifacts:
                 st.caption("Acknowledge the review requirement to enable artifact downloads.")
         st.button("Next: inspect artifacts", on_click=go_to_page, args=("CAD inspection",))
 if studio_page == "CAD inspection":
-    st.info("Step 3: Select an output to inspect and compare files as needed. Return to Review results for private downloads.")
+    st.info("Step 3: Select an output to inspect and compare files as needed. Return to Review results for review downloads.")
     st.button("Back to review results", on_click=go_to_page, args=("Review results",))
     result = st.session_state.studio_result
 
@@ -330,7 +346,7 @@ if studio_page == "CAD inspection":
 
     else:
         ack = st.checkbox(
-            "I understand these artifacts require manual review and must remain private.",
+            "I understand these artifacts require manual review and are not release-approved.",
             key=f"inspection_ack_{result.run_id}",
         )
 
@@ -377,7 +393,7 @@ if studio_page == "CAD inspection":
             st.divider()
             st.subheader("Interactive 3D CAD viewer")
             st.caption(
-                "Private visualization of a processed STEP artifact. "
+                "Visualization of a processed synthetic STEP artifact. "
                 "The mesh is approximate and is not release approval."
             )
 
@@ -418,7 +434,7 @@ if studio_page == "CAD inspection":
             st.subheader("Interactive 2D CAD viewer")
 
             st.caption(
-                "Private preview of the processed DXF drawing. "
+                "Preview of the processed DXF drawing. "
                 "Only supported modelspace entities are displayed."
             )
 
@@ -477,7 +493,7 @@ if studio_page == "CAD inspection":
 
 if studio_page == "Benchmark evidence":
     st.subheader("Historical benchmark evidence")
-    st.caption("Frozen synthetic results from the project's tracked aggregate export, not from the files uploaded in Studio.")
+    st.caption("Frozen synthetic results from the project's tracked aggregate export, not from a live demonstration run.")
     try:
         history = json.loads(BENCHMARKS.read_text(encoding="utf-8"))
         tables = history["figure_tables"]
@@ -506,17 +522,17 @@ if studio_page == "Guide":
     st.subheader("Review workflow")
     st.markdown("""
 1. Select supported files that you are authorized to process. Begin with synthetic examples.
-2. Use the existing private key for consistency across runs, or a one-time key for an isolated test.
+2. Each synthetic demonstration run uses a new random key.
 3. Run the pipeline. Each run uses its own temporary folders and leaves the source files unchanged.
 4. Inspect all reported findings, failed files and STEP metric statuses. Review output in trusted local tools.
-5. Download review artifacts only for authorized private inspection. Clear the session afterward.
+5. Review the synthetic artifacts and clear the session afterward.
 """)
     st.subheader("Scope and limitations")
     st.markdown("""
 - OCR and pattern-based auditing can miss identifiers, including names, labels, logos, hidden content and identifying geometry.
 - Native SolidWorks and Inventor, complete assembly-reference rewriting, BOMs and arbitrary nested archives are not supported.
 - STEP metric agreement does not establish identical geometry or connectivity.
-- Preview supports images, first-page PDFs, interactive STEP and DXF visualization, and private before-and-after comparison. Visual previews do not establish privacy or geometric equivalence.
+- Preview supports images, first-page PDFs, interactive STEP and DXF visualization, and synthetic before-and-after comparison. Visual previews do not establish privacy or geometric equivalence.
 - This is a hosted single-user prototype. It has no authentication, durable job queue, secure-erasure guarantee and is not suitable for sensitive data.
 - Use only trusted, authorized files. The UI imposes batch limits but does not provide a sandbox for untrusted file parsers or cap every intermediate operation.
 """)

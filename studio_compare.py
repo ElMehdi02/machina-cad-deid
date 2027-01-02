@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import streamlit as st
+from studio_demo_models import load_demo_model
 
 
 FORMAT_GROUPS = {
@@ -101,6 +102,9 @@ def render_visual(kind, data, preview_function, key, color="#2dd4bf"):
 
 
 def render_comparison(result, preview_function):
+    model = st.session_state.get('studio_demo_model')
+    if not model or len(result.artifacts) != 1:
+        return
 
     artifacts = {
         artifact.path: artifact
@@ -118,59 +122,24 @@ def render_comparison(result, preview_function):
         expanded=False,
     ):
 
-        st.caption(
-            "Compare a processed artifact with an original "
-            "file that you explicitly select."
-        )
-
-        chosen = st.selectbox(
-            "Processed artifact",
-            list(artifacts),
-            key=f"{namespace}_artifact",
-        )
-
-        artifact = artifacts[chosen]
+        chosen, artifact = next(iter(artifacts.items()))
         kind = file_kind(chosen)
-
         scope = f"{namespace}_{chosen}"
 
-        permission = st.checkbox(
-            "I have permission to display the original "
-            "file locally for private comparison.",
-            key=f"{scope}_permission",
-        )
+        filename, original_bytes = load_demo_model(model)
 
-        if not permission:
+        if kind != "step" or file_kind(filename) != kind:
+            st.warning("Comparison unavailable for this result.")
             return
-
-        st.warning(
-            "The original may contain sensitive information. "
-            "Remove it from the uploader after reviewing."
-        )
-
-        original = st.file_uploader(
-            "Select the corresponding original file",
-            type=UPLOAD_TYPES[kind],
-            accept_multiple_files=False,
-            max_upload_size=LIMITS_MIB[kind],
-            key=f"{scope}_original",
-        )
 
         st.caption(
-            "Pairing is selected by you and is not "
-            "automatically verified."
+            f"Original synthetic model: {filename}. "
+            "Paired with the output of this run."
         )
-
-        if original is None:
-            return
-
-        if file_kind(original.name) != kind:
-            st.error("File formats do not match.")
-            return
 
         limit = LIMITS_MIB[kind] * 1024 * 1024
 
-        if original.size > limit:
+        if len(original_bytes) > limit:
             st.error("Original exceeds comparison limits.")
             return
 
@@ -194,7 +163,7 @@ def render_comparison(result, preview_function):
                 with st.spinner("Rendering original..."):
                     render_visual(
                         kind,
-                        original.getvalue(),
+                        original_bytes,
                         preview_function,
                         f"{scope}_before_chart",
                         color="#94a9c2",
@@ -235,6 +204,6 @@ def render_comparison(result, preview_function):
             )
 
             render_step_geometry_dashboard(
-                original.getvalue(),
+                original_bytes,
                 artifact.content,
             )
