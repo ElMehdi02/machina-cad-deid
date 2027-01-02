@@ -745,3 +745,20 @@ They do not establish complete geometry equivalence, guaranteed
 de-identification, industrial generalization, or security certification.
 
 Historical benchmark results remain unchanged.
+
+## Live interactive demo
+
+[Launch Machina CAD De-ID Studio](https://machina-cad-deid-pvajdapp3qxz9syyswvgpjh.streamlit.app)
+
+The public demo supports six bundled synthetic STEP models.
+External uploads are disabled. Use the local Studio for your own files.
+
+### Hosted demo validation
+
+- 298 automated tests passed on macOS.
+- Six bundled synthetic models passed processing and geometry checks on macOS.
+- Cloud processing, drilled block visualization and geometry validation were verified.
+- Public access was verified in a private browser session.
+
+This is a research prototype, not a security-certified production application.
+
